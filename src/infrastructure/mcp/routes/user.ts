@@ -67,7 +67,7 @@ export default function registerUserTools(server: McpServer, authInfo: AuthInfo)
           type: 'text',
           text: "User Profle",
         }],
-        structuredContent: profile
+        structuredContent: profile,
       };
     }
   )
@@ -168,7 +168,7 @@ export default function registerUserTools(server: McpServer, authInfo: AuthInfo)
     'submit-solution',
     {
       title: "Submit a solution against/for a AlgoSense Problem",
-      description: 'Submit the solution to a viewed problem',
+      description: 'Submit the solution to a viewed problem. problem_id must be the exact problem_id returned by a problem lookup tool; never pass the problem slug.',
       inputSchema: z.object({
         problem_id: z.string().transform((val) => sanitize(val)),
         userInput: z.string().min(20, "Solution must be at least 20 characters long").max(3000, "Solution must be at most 1500 characters long").transform((val) => sanitize(val)),

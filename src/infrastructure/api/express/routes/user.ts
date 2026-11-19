@@ -3,7 +3,7 @@ import services from '../../../../config/services.js'
 import { GetSubmissionById, GetUserSubmissionsByUserId, UpdateUserProfile, RegisterUser, DeleteUser, FindUserbyId, SubmitSolution, UpdateConsistencyScore, UpdateUserScore } from '../../../../use-cases/user/index.js'
 import UserController from '../../../../controllers/user.js'
 import { UnauthorizedError } from '../../../../errors/index.js'
-import checkPermission from '../../../utils/auth/auth0/authorization.js'
+import checkPermission from '../middlewares/auth/authorization.js'
 
 import type { AuthResult } from 'express-oauth2-jwt-bearer'
 type JwtRequest = Omit<Request, 'auth'> & {
@@ -33,6 +33,29 @@ const userController = new UserController(
 
 
 const router = express.Router()
+
+router.post(
+  "/activity",
+  checkPermission([services.permissions.user.viewSelf]),
+  async (req, res, next) => {
+    try {
+      const userId =
+        (req as unknown as JwtRequest).auth?.payload.sub;
+
+      if (!userId) {
+        throw new UnauthorizedError("User isn't verified");
+      }
+
+      await userController.updateConsistencyScores({
+        userId,
+      })
+
+      res.status(204).send();
+    } catch (error) {
+      next(error)
+    }
+  },
+)
 
 
 router.get('/profile', checkPermission([services.permissions.user.viewSelf]), async (req: Request, res: Response, next: NextFunction) => {
@@ -75,7 +98,7 @@ router.post('/submitSolution', checkPermission([services.permissions.user.create
     }
     const body = req.body
     const success = await userController.submitAnswer({ body, userId })
-    res.send({ success })
+    res.send({ ...success })
   } catch (err) {
     next(err)
   }
@@ -92,7 +115,7 @@ router.get('/getSubmission/:id', checkPermission([services.permissions.user.crea
       throw new UnauthorizedError('User ID is required')
     }
     const success = await userController.getSubmission({ userId, params: { submissionId } })
-    res.send({ success })
+    res.send({ ...success })
   } catch (err) {
     next(err)
   }

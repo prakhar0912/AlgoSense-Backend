@@ -2,7 +2,6 @@ import data from './data/generatedProblemData.js'
 import { writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import userScores from '../../../entities/userScores.js'
 
 
 const __filename = fileURLToPath(import.meta.url);
@@ -26,20 +25,18 @@ let stats = {
   hardQs: []
 }
 
-let a = new userScores()
 
-console.log(a)
-// for (let d of data) {
-//   stats.total++
-//   for (let i = 0; i < d.primary_topics.length; i++) {
-//     d.primary_topics[i] = d.primary_topics[i].replace(/-([a-z])/g, (match, letter) => letter.toUpperCase());
-//   }
-//   for (let i = 0; i < d.secondary_topics.length; i++) {
-//     d.secondary_topics[i] = d.secondary_topics[i].replace(/-([a-z])/g, (match, letter) => letter.toUpperCase());
-//   }
-// }
-//
-// saveFile(data, 'modifiedFinalData.json')
+for (let d of data) {
+  stats.total++
+  for (let i = 0; i < d.primary_topics.length; i++) {
+    d.primary_topics[i] = d.primary_topics[i].replace(/-([a-z])/g, (match, letter) => letter.toUpperCase());
+  }
+  for (let i = 0; i < d.secondary_topics.length; i++) {
+    d.secondary_topics[i] = d.secondary_topics[i].replace(/-([a-z])/g, (match, letter) => letter.toUpperCase());
+  }
+}
+
+saveFile(data, 'modifiedFinalData.json')
 
 async function saveFile(content, fileName) {
   try {

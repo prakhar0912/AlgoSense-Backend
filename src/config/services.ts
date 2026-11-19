@@ -6,6 +6,7 @@ import * as validators from '../infrastructure/validation/zod/index.js'
 import { evaluationQueue } from '../infrastructure/queue/bullmq/evaluationQueue.js'
 
 import askGPT from '../infrastructure/utils/logic/askGPT.js'
+import askJev from '../infrastructure/utils/logic/askJev.js'
 import getConsistencyScore from '../infrastructure/utils/logic/getConsistencyScore.js'
 import mcpNotifier from '../infrastructure/utils/notifier/mcpNotifier.js'
 
@@ -27,7 +28,8 @@ export default {
   },
   utils: {
     askGPT,
-    getConsistencyScore
+    getConsistencyScore,
+    askJev
   },
   permissions: {
     user: {

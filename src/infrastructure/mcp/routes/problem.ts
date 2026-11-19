@@ -17,6 +17,22 @@ import path from "node:path";
 
 
 
+const problemOutputSchema = z.object({
+  id: z.string(),
+  problem_id: z.string().describe(
+    "Exact identifier to pass as problem_id to submit-solution.",
+  ),
+  title: z.string(),
+  description: z.string(),
+  rating: z.number(),
+  slug: z.string(),
+  primary_topics: z.array(z.string()),
+  secondary_topics: z.array(z.string()),
+  difficulty: z.enum(["easy", "medium", "hard", "expert"]),
+  similar_problems: z.array(z.string()),
+  deleted_at: z.string().nullable(),
+});
+
 const problemDAO = new services.problem.DAO()
 
 const problemController = new ProblemController(
@@ -68,7 +84,7 @@ export default function registerProblemTools(server: McpServer, authInfo: AuthIn
         return {
           content: [{
             type: 'text',
-            text: "Paginated Problems"
+            text: JSON.stringify(result)
           }],
           structuredContent: result
         }
@@ -116,6 +132,7 @@ export default function registerProblemTools(server: McpServer, authInfo: AuthIn
       inputSchema: z.object({
         id: z.string().transform((val) => sanitize(val)),
       }),
+      outputSchema: problemOutputSchema,
       _meta: { ui: { resourceUri: toolsAndUri['find-by-id'] } }
     },
     async ({ id }) => {
@@ -130,9 +147,12 @@ export default function registerProblemTools(server: McpServer, authInfo: AuthIn
         return {
           content: [{
             type: 'text',
-            text: result.title,
+            text: result.id,
           }],
-          structuredContent: result
+          structuredContent: {
+            ...result,
+            problem_id: result.id
+          }
         }
       } catch (err) {
         throw new InternalServerError("Unable to get you the DSA Problem")
@@ -176,10 +196,11 @@ export default function registerProblemTools(server: McpServer, authInfo: AuthIn
     'find-problem-by-slug',
     {
       title: "Find a AlgoSense Problem using it's slug",
-      description: 'Return the DSA problem/question using the provided slug, that can be practiced using AlgoSense.',
+      description: 'Return the DSA problem/question using the provided slug, that can be practiced using AlgoSense. The result contains problem_id; use that exact value when calling submit-solution.',
       inputSchema: z.object({
         slug: z.string().transform((val) => sanitize(val)),
       }),
+      outputSchema: problemOutputSchema,
       _meta: { ui: { resourceUri: toolsAndUri['find-by-slug'] } }
     },
     async ({ slug }) => {
@@ -196,7 +217,10 @@ export default function registerProblemTools(server: McpServer, authInfo: AuthIn
             type: 'text',
             text: `${result.title}`,
           }],
-          structuredContent: result
+          structuredContent: {
+            ...result,
+            problem_id: result.id,
+          }
         }
       } catch (err) {
         throw new InternalServerError("Unable to get you the DSA Problem")

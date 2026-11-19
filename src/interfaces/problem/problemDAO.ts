@@ -1,5 +1,14 @@
-import { Problem } from "../../entities/index.js"
+import type { Problem } from "../../entities/index.js"
 import type { IPaginated } from "../../interfaces/index.js"
+
+type OptionalWithUndefined<T> = {
+  [K in keyof T]?: T[K] | undefined
+}
+export type SearchFiltersPayload = OptionalWithUndefined<
+  Partial<Pick<Problem, 'primary_topics' | 'secondary_topics'>> &
+  { difficulty: Problem['difficulty'][] }
+>
+
 
 export interface IProblemDAO {
   checkExistanceById(problemId: string): Promise<Boolean | null>
@@ -11,6 +20,7 @@ export interface IProblemDAO {
   findByIdForUsers(problemId: string): Promise<Omit<Problem, 'hints' | 'evaluation_criteria' | 'approaches'> | null> // Find and return the problem without the "approaches", "hints", and "evaluation_criteria" fields, using the problemId which is the "id" column in the "problems" table. Make sure to not query the following columns "approaches", "hints", "evaluation_criteria"
   list(filters: Partial<Problem>, page: number, perPage: number): Promise<IPaginated<Problem>>
   listForUser(filters: Partial<Omit<Problem, 'hints' | 'evaluation_criteria' | 'approaches'>>, page: number, perPage: number): Promise<IPaginated<Omit<Problem, 'hints' | 'evaluation_criteria' | 'approaches'>>> //Use filter object that contains key value pairs to return a paginated response of the filtered Problems from the "problems" table. Make sure to not query the following columns "approaches", "hints", "evaluation_criteria"
+  searchForUser(search: string, page: number, perPage: number): Promise<IPaginated<Omit<Problem, 'hints' | 'evaluation_criteria' | 'approaches' | 'description' | 'deleted_at' | 'similar_problems'>>>   // Search active titles/slugs by relevance, using exact filters and the public projection. Blank searches return no rows.
   findByName(name: string): Promise<Problem | null>
   findBySlug(problemSlug: string): Promise<Problem | null> // Find and return the problem without the "approaches", "hints", and "evaluation_criteria" fields, using the problemSlug which is the "slug" column in the "problems" table. Make sure to not query the following columns "approaches", "hints", "evaluation_criteria"
   findBySlugForUsers(problemSlug: string): Promise<Omit<Problem, 'hints' | 'evaluation_criteria' | 'approaches'> | null> // Find and return the problem without the "approaches", "hints", and "evaluation_criteria" fields, using the problemSlug which is the "slug" column in the "problems" table. Make sure to not query the following columns "approaches", "hints", "evaluation_criteria"

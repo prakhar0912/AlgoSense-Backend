@@ -20,10 +20,10 @@ function claimsFrom(authInfo: AuthInfo) {
   }
 }
 
-export function getServer(authInfo: AuthInfo) {
+export async function getServer(authInfo: AuthInfo) {
   claimsFrom(authInfo);
-  newUserRegistration(authInfo)
-  newLogin(authInfo)
+  await newUserRegistration(authInfo)
+  await newLogin(authInfo)
 
   const server = new McpServer({
     name: 'AlgoSense',

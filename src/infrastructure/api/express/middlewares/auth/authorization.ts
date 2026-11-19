@@ -1,5 +1,5 @@
 import { claimCheck } from "express-oauth2-jwt-bearer";
-import UnauthorizedError from "../../../../errors/unauthorizedError.js";
+import UnauthorizedError from "../../../../../errors/unauthorizedError.js";
 
 export default function checkPermission(requiredPermissions: string[]) {
   return claimCheck((claims) => {

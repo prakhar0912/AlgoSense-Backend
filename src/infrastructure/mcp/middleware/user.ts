@@ -57,16 +57,6 @@ export const newUserRegistration = (async (authInfo: AuthInfo) => {
           email_verified: (userPayload.email_verified === true),
           role: Array.isArray(userPayload.roles) && userPayload.roles.includes("algosense-admin") ? "admin" : "user",
           email_notifications_enabled: true,
-          scores: {
-            initial_elo_rating: 1500,
-            elo_rating: 1500,
-            topic_ratings: {},
-            approaches_score: 0,
-            days_logged_in: [],
-            consistency_score: 0,
-            edge_case_score: 0,
-            total_score: 0
-          }
         }
       })
     }

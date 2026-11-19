@@ -57,6 +57,8 @@ export default class UserController {
   //
   //Helper Functions above
 
+
+
   async getUserSubmissions(request: IRequest) {
     if (!request.userId) {
       throw new ValidationError("userId not present")

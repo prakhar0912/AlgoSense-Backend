@@ -41,13 +41,23 @@ export default class RegisterUser implements IUseCase<User> {
       newUser = await this.userDAO.create({
         id,
         email,
-        first_name: first_name ? first_name : "Johney",
-        last_name: last_name ? last_name : "",
-        email_notifications_enabled: email_notifications_enabled ? email_notifications_enabled : true,
+        first_name: first_name ?? "Johney",
+        last_name: last_name ?? "",
+        email_notifications_enabled: email_notifications_enabled ?? true,
         role,
         banned: false,
         created_at,
         email_verified,
+        scores: {
+          initial_elo_rating: 1500,
+          elo_rating: 1500,
+          topic_ratings: {},
+          approaches_score: 0,
+          days_logged_in: [],
+          consistency_score: 0,
+          edge_case_score: 0,
+          total_score: 0
+        }
       })
     }
     catch (e) {

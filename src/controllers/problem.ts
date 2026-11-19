@@ -1,7 +1,7 @@
 import type { Approach, Problem } from "../entities/index.js";
 import { InternalServerError, ValidationError } from "../errors/index.js";
 import type { IPaginated, IRequest, IValidator } from "../interfaces/index.js";
-import type { ListProblemsForUser, GetProblemByIdForUser, GetProblemBySlugForUser } from "../use-cases/user/index.js";
+import type { SearchProblemsForUser, ListProblemsForUser, GetProblemByIdForUser, GetProblemBySlugForUser } from "../use-cases/user/index.js";
 import type { GetProblemBySlugForAdmin, GetProblemByIdForAdmin, ListProblemsForAdmin, CreateProblem, DeleteProblem, UpdateProblem } from "../use-cases/admin/index.js"
 
 
@@ -15,6 +15,10 @@ type UpdateProblemPayload =
     approaches?: Partial<OptionalWithUndefined<Approach>[] | []>;
   };
 
+type SearchFiltersPayload = OptionalWithUndefined<
+  Partial<Pick<Problem, 'primary_topics' | 'secondary_topics'>> &
+  { difficulty: Problem['difficulty'][] }
+>
 
 export default class ProblemController {
   constructor(
@@ -28,13 +32,15 @@ export default class ProblemController {
     protected createProblem: CreateProblem,
     protected deleteProblem: DeleteProblem,
     protected updateProblem: UpdateProblem,
-
+    protected searchProblemsForUser: SearchProblemsForUser,
 
     // protected updateProblem: IUseCase<Problem>,
 
     protected addProblemDataTypeValidator: IValidator<Omit<Problem, 'id' | 'deleted_at'>>,
     protected updateProblemDataTypeValidator: IValidator<OptionalWithUndefined<UpdateProblemPayload>>,
-    protected filterProblemDataTypeValidator: IValidator<OptionalWithUndefined<Omit<Problem, 'hints' | 'approaches' | 'evaluation_criteria'>>>
+    protected filterProblemDataTypeValidator: IValidator<OptionalWithUndefined<Omit<Problem, 'hints' | 'approaches' | 'evaluation_criteria'>>>,
+    protected searchFiltersValidator: IValidator<SearchFiltersPayload>,
+    protected searchQueryValidator: IValidator<string | undefined>
   ) { }
 
 
@@ -55,6 +61,27 @@ export default class ProblemController {
 
   //Helper Functions Above
 
+
+  async getSearchedProblemsForUser(request: IRequest): Promise<IPaginated<Omit<Problem, 'hints' | 'approaches' | 'evaluation_criteria' | 'description' | 'deleted_at' | 'similar_problems'>>> {
+
+    if (typeof request.body !== "object" || !Reflect.has(request.body ?? {}, "query")) {
+      throw new ValidationError('Invalid Problem Search Query')
+    }
+
+    let { query } = request.body as { query: string }
+
+    let searchQueryValidationResult
+    try {
+      searchQueryValidationResult = this.searchQueryValidator.validate(query)
+    } catch (e) {
+      throw new InternalServerError('Problem Search Query Validation Function Failed', e)
+    }
+    if (!searchQueryValidationResult.data || !searchQueryValidationResult.success || searchQueryValidationResult.errors) {
+      throw new ValidationError('Invalid Problem Search Query ', searchQueryValidationResult.errors)
+    }
+
+    return await this.searchProblemsForUser.call(searchQueryValidationResult.data)
+  }
 
   async getPaginatedProblemsForAdmin(request: IRequest): Promise<IPaginated<Problem>> {
     let validationResult

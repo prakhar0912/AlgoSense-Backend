@@ -26,4 +26,3 @@ const submissionEvaluationQueue: Queue = new Queue('submission-evaluation-queue'
 })
 
 export const evaluationQueue = new BullMqQueue<string>(submissionEvaluationQueue)
-

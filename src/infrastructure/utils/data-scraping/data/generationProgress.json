@@ -1,0 +1,199 @@
+{
+  "source": "src/infrastructure/utils/data-scraping/data/data1.json",
+  "output": "src/infrastructure/utils/data-scraping/data/generatedProblemData.js",
+  "total_records": 100,
+  "batch_size": 3,
+  "next_start": 30,
+  "generated_count": 16,
+  "unresolved_count": 14,
+  "remaining_unattempted": 70,
+  "batches": [
+    {
+      "start": 0,
+      "limit": 3,
+      "generated": [],
+      "unresolved": [
+        {
+          "slug": "maximize-cyclic-partition-score",
+          "reason": "No matching approved-source article verified. AlgoMonster URL was inaccessible through the web tool; exact-title searches on both approved domains found no matching solution.",
+          "attempted_url": "https://algo.monster/liteproblems/3743"
+        },
+        {
+          "slug": "alternating-groups-iii",
+          "reason": "No matching approved-source article verified. AlgoMonster URL was inaccessible through the web tool; exact-title searches on both approved domains found no matching solution.",
+          "attempted_url": "https://algo.monster/liteproblems/3245"
+        },
+        {
+          "slug": "earliest-second-to-mark-indices-ii",
+          "reason": "No matching approved-source article verified. AlgoMonster URL was inaccessible through the web tool; exact-title searches on both approved domains found no matching solution.",
+          "attempted_url": "https://algo.monster/liteproblems/3049"
+        }
+      ]
+    },
+    {
+      "start": 3,
+      "limit": 3,
+      "generated": [
+        "maximize-the-number-of-partitions-after-operations"
+      ],
+      "unresolved": [
+        {
+          "slug": "smallest-divisible-digit-product-ii",
+          "reason": "No matching approved-source article verified. AlgoMonster URL was inaccessible through the web tool; exact-title searches on both approved domains found no matching solution.",
+          "attempted_url": "https://algo.monster/liteproblems/3348"
+        },
+        {
+          "slug": "minimize-the-maximum-adjacent-element-difference",
+          "reason": "No matching approved-source article verified. AlgoMonster URL was inaccessible. The GeeksForGeeks result concerns inserting up to K elements, which differs from replacing all missing values with one global pair.",
+          "attempted_url": "https://algo.monster/liteproblems/3357",
+          "rejected_related_url": "https://www.geeksforgeeks.org/dsa/minimize-the-maximum-difference-of-adjacent-elements-after-at-most-k-insertions/"
+        }
+      ]
+    },
+    {
+      "start": 6,
+      "limit": 3,
+      "generated": [
+        "number-of-ways-to-reconstruct-a-tree"
+      ],
+      "unresolved": [
+        {
+          "slug": "frequencies-of-shortest-supersequences",
+          "reason": "No matching approved-source article verified. AlgoMonster URL was inaccessible through the web tool; exact-title searches on both approved domains found no matching solution.",
+          "attempted_url": "https://algo.monster/liteproblems/3435"
+        },
+        {
+          "slug": "maximum-score-from-grid-operations",
+          "reason": "No matching approved-source article verified. AlgoMonster URL was inaccessible through the web tool; exact-title searches on both approved domains found no matching solution.",
+          "attempted_url": "https://algo.monster/liteproblems/3225"
+        }
+      ]
+    },
+    {
+      "start": 9,
+      "limit": 3,
+      "generated": [
+        "minimum-time-to-make-array-sum-at-most-x",
+        "find-maximum-non-decreasing-array-length"
+      ],
+      "unresolved": [
+        {
+          "slug": "maximize-active-section-with-trade-ii",
+          "reason": "No matching approved-source article verified. AlgoMonster URL was inaccessible through the web tool; exact-title searches on both approved domains found no matching solution.",
+          "attempted_url": "https://algo.monster/liteproblems/3501"
+        }
+      ]
+    },
+    {
+      "start": 12,
+      "limit": 3,
+      "generated": [
+        "minimize-or-of-remaining-elements-using-operations"
+      ],
+      "unresolved": [
+        {
+          "slug": "minimum-operations-to-make-character-frequencies-equal",
+          "reason": "No matching approved-source article verified. AlgoMonster URL was inaccessible through the web tool; searches on both approved domains found no matching solution.",
+          "attempted_url": "https://algo.monster/liteproblems/3389"
+        },
+        {
+          "slug": "longest-special-path-ii",
+          "reason": "No matching approved-source article verified. AlgoMonster URL was inaccessible through the web tool; exact-title searches on both approved domains found no matching solution.",
+          "attempted_url": "https://algo.monster/liteproblems/3486"
+        }
+      ]
+    },
+    {
+      "start": 15,
+      "limit": 3,
+      "generated": [
+        "modify-graph-edge-weights",
+        "find-array-given-subset-sums",
+        "basic-calculator-iv"
+      ],
+      "unresolved": []
+    },
+    {
+      "start": 18,
+      "limit": 3,
+      "generated": [
+        "find-products-of-elements-of-big-array",
+        "string-transformation"
+      ],
+      "unresolved": [
+        {
+          "slug": "count-non-decreasing-subarrays-after-k-operations",
+          "reason": "No matching approved-source article verified. AlgoMonster URL was inaccessible through the web tool; searches on both approved domains found no matching solution.",
+          "attempted_url": "https://algo.monster/liteproblems/3420"
+        }
+      ]
+    },
+    {
+      "start": 21,
+      "limit": 3,
+      "generated": [
+        "cat-and-mouse-ii",
+        "find-all-possible-stable-binary-arrays-ii"
+      ],
+      "unresolved": [
+        {
+          "slug": "maximize-subarray-sum-after-removing-all-occurrences-of-one-element",
+          "reason": "No matching approved-source article verified. AlgoMonster URL was inaccessible through the web tool; searches on both approved domains found no matching solution.",
+          "attempted_url": "https://algo.monster/liteproblems/3410"
+        }
+      ]
+    },
+    {
+      "start": 24,
+      "limit": 3,
+      "generated": [
+        "minimum-reverse-operations",
+        "number-of-ways-to-separate-numbers"
+      ],
+      "unresolved": [
+        {
+          "slug": "subarrays-distinct-element-sum-of-squares-ii",
+          "reason": "No matching approved-source article verified. AlgoMonster URL was inaccessible through the web tool; searches on both approved domains found no matching solution.",
+          "attempted_url": "https://algo.monster/liteproblems/2916"
+        }
+      ]
+    },
+    {
+      "start": 27,
+      "limit": 3,
+      "generated": [
+        "maximize-the-distance-between-points-on-a-square",
+        "check-if-an-original-string-exists-given-two-encoded-strings"
+      ],
+      "unresolved": [
+        {
+          "slug": "subsequences-with-a-unique-middle-mode-i",
+          "reason": "No matching approved-source article verified. AlgoMonster URL was inaccessible through the web tool; searches on both approved domains found no matching solution.",
+          "attempted_url": "https://algo.monster/liteproblems/3395"
+        }
+      ]
+    }
+  ],
+  "review_notes": [
+    "For problem 3003, the AlgoMonster state recurrence matches the local statement. Its aabaab/k=2 example and its 2^k mask-count argument are unreliable; generated content uses local examples and explicitly defined reachable-state bounds.",
+    "For problem 3003, the described layered DP passed 3276 exhaustive comparisons against an independent single-edit brute force, four examples/boundaries, and two length-10000 checks.",
+    "For problem 1719, rejected the article's single-pair return-1 shortcut: either endpoint may be root, so the correct classification is 2. Complexity is derived from summed neighborhood checks rather than the article's inconsistent cubic analysis.",
+    "For problem 1719, the described method matched exhaustive rooted-tree enumeration for all 814 comparability graphs on two through five active labels.",
+    "For problem 2809, 819 exhaustive array-pair configurations matched full schedule enumeration, including repeated resets, idle actions, and a horizon two seconds beyond n; local examples passed.",
+    "For problem 2945, 9840 exhaustive positive arrays matched cut enumeration; local examples and a length-100000, sum-10^10 check passed.",
+    "For problem 3022, the article's walkthrough incorrectly suggests [3,5,7], k=1 can yield 2. The correct answer is 7; generated content uses the executable greedy method and correct trailing-group accounting.",
+    "For problem 3022, 30948 exhaustive array/budget comparisons matched cut enumeration; four examples and two length-100000 checks passed.",
+    "A validated generated subset does not mean unresolved records or unattempted batches are complete.",
+    "For problem 2699, retained the article's repeated-Dijkstra construction rather than its inconsistent two-run banner. 324 exhaustive small graph/target cases matched legal weight-assignment enumeration.",
+    "For problem 1982, shifted sums are interpreted as subset sums of absolute magnitudes, not as shifting each original element. 3905 exhaustive signed-array round trips and an n=15 case passed.",
+    "For problem 770, used the article's high-level postfix strategy rather than unreliable language snippets. Eight exact formatting examples and 900 independent AST-versus-polynomial numeric comparisons passed.",
+    "For problem 3145, corrected nested-search complexity to O(q*B^2). 716 explicit-array prefix comparisons, four query examples, and index-10^15 arithmetic passed.",
+    "For problem 2851, explicitly defined per-offset counts and a consistent column-vector matrix. 8160 exhaustive string/operation cases matched direct rotation DP; examples and large-k parity passed.",
+    "For problem 1728, retrograde propagation additionally tracks minimum/worst-case winning ranks to enforce the 1000-turn rule. All tested states/horizons across 1176 small boards/jump settings matched independent bounded-horizon DP; local examples passed.",
+    "For problem 3130, ending-bit semantics and iterative evaluation clarify the source's ambiguous state prose. 216 exhaustive count/limit cases and maximum-count checks against alternation and binomial counting passed.",
+    "For problem 2612, parity depends on k, contrary to the source's always-opposite claim. 13053 exhaustive size/start/banned/window cases matched literal reversal BFS; test-only array deletion was used for small instances, not as the claimed efficient ordered-set implementation.",
+    "For problem 1977, used the executable cumulative recurrence, not the inconsistent walkthrough. 3279 exhaustive digit strings matched direct splitting; length 3500 matched independent integer-partition counting.",
+    "For problem 3464, the perimeter reduction is justified only for thresholds <=side, as ensured by k>=4. Cached greedy successors avoid repeated successor searches. 12685 exhaustive square/subset/k cases matched true pairwise Manhattan enumeration; side=10^9 passed.",
+    "For problem 2060, sign-gated numeric parsing bounds delta to [-999,999]. 7056 short encoding pairs matched independent wildcard-pattern expansion; local examples and length-40 cases passed."
+  ]
+}

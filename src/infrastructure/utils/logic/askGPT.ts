@@ -63,6 +63,7 @@ function parseRetryAfter(value: string | null): number | undefined {
 }
 
 async function requestOpenRouter(body: unknown, signal?: AbortSignal): Promise<OpenRouterResponse> {
+  console.log("Request Started")
   let response: Response
   try {
     response = await fetch('https://openrouter.ai/api/v1/chat/completions',
@@ -139,6 +140,7 @@ async function requestOpenRouter(body: unknown, signal?: AbortSignal): Promise<O
       response.status,
     )
   }
+  console.log("Response from OpenRouter Request: ", body)
 
   return data
 }
@@ -326,7 +328,9 @@ ${problem.evaluation_criteria.map(c => `  - ${c}`).join('\n')}`
 export default async (problem: Problem, userInput: string, signal?: AbortSignal): Promise<ModelResponse> => {
 
   let { systemPrompt, approachesStrings, edgeCases } = systemPromptCreator(problem)
-  const models = [...new Set(['nvidia/nemotron-3-super-120b-a12b:free', 'tencent/hy3:free', 'poolside/laguna-xs-2.1:free'])]
+  const models = [...new Set(['nvidia/nemotron-3.5-rerank-8b:free', 'nvidia/nemotron-3.5-lightning:free', 'nvidia/nemotron-3-ultra-550b-a55b:free',])]
+
+  console.log(systemPrompt)
 
   if (keys.load_test_parameters.load_testing) {
     console.log("in test")

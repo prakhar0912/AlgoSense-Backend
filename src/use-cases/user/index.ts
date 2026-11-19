@@ -11,6 +11,7 @@ import UpdateUserProfile from "./updateUserSettings.js";
 import RegisterUser from "./register.js";
 import GetUserSubmissionsByUserId from "./getUserSubmissionsByUserId.js";
 import GetSubmissionById from './getSubmissionById.js'
+import SearchProblemsForUser from "./search.js";
 
 export {
   DeleteUser,
@@ -25,5 +26,6 @@ export {
   UpdateUserProfile,
   RegisterUser,
   GetUserSubmissionsByUserId,
-  GetSubmissionById
+  GetSubmissionById,
+  SearchProblemsForUser
 }

@@ -2,7 +2,7 @@ import pool from "./client.js"
 import type { PoolClient, QueryResultRow } from "pg"
 
 import { Problem } from "../../entities/index.js"
-import type { IPaginated, IProblemDAO } from "../../interfaces/index.js"
+import type { IPaginated, IProblemDAO, SearchFiltersPayload } from "../../interfaces/index.js"
 
 
 
@@ -10,6 +10,10 @@ type DbClient = Pick<PoolClient, "query">
 type ProblemApproach = Problem["approaches"][number]
 type ProblemApproachEdgeCases = NonNullable<ProblemApproach["edge_cases"]>
 type ProblemApproachEdgeCase = ProblemApproachEdgeCases[number]
+
+type OptionalWithUndefined<T> = {
+  [K in keyof T]?: T[K] | undefined
+}
 
 type ProblemRow = QueryResultRow & {
   id: string
@@ -28,6 +32,8 @@ type ProblemRow = QueryResultRow & {
 }
 
 type PublicProblem = Omit<Problem, "hints" | "evaluation_criteria" | "approaches">
+
+type PublicSearchResults = Omit<PublicProblem, "description" | "similar_problems" | "deleted_at">
 
 type PublicProblemRow = QueryResultRow & {
   id: string
@@ -121,6 +127,16 @@ const PUBLIC_PROBLEM_COLUMNS = [
   "deleted_at",
 ] as const
 
+const PUBLIC_SEARCH_RESULT_COLUMNS = [
+  "id",
+  "title",
+  "rating",
+  "slug",
+  "primary_topics",
+  "secondary_topics",
+  "difficulty",
+] as const
+
 const FILTERABLE_COLUMNS: ReadonlyMap<FilterableProblemColumn, string> = new Map([
   ["id", "id"],
   ["title", "title"],
@@ -170,6 +186,10 @@ function buildSelectColumns(): string {
 
 function buildPublicSelectColumns(): string {
   return PUBLIC_PROBLEM_COLUMNS.join(", ")
+}
+
+function buildSearchSelectColumns(): string {
+  return PUBLIC_SEARCH_RESULT_COLUMNS.join(", ")
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -383,7 +403,9 @@ function buildProblemValueClause(column: keyof Problem, placeholder: string): st
   return placeholder
 }
 
-function buildPublicFilterClause(filters: Partial<PublicProblem>): { whereClause: string; params: unknown[] } {
+
+
+function buildPublicFilterClause(filters: OptionalWithUndefined<Partial<PublicProblem>>): { whereClause: string; params: unknown[] } {
   const clauses: string[] = ["deleted_at IS NULL"]
   const params: unknown[] = []
 
@@ -603,6 +625,67 @@ export default class ProblemDAO implements IProblemDAO {
         OFFSET $${params.length + 2}
       `,
       [...params, perPage, offset],
+    )
+
+    return {
+      data: result.rows.map((row) => normalizePublicProblemRow(row)),
+      pagination: {
+        page,
+        perPage,
+      },
+    }
+  }
+
+  async searchForUser(search: string, page: number = 1, perPage: number = 10): Promise<IPaginated<PublicSearchResults>> {
+    const searchPlaceholder = `$1`
+    const offset = (page - 1) * perPage
+
+    const result = await this.db.query<PublicProblemRow>(
+      `
+        WITH normalized AS (
+          SELECT lower(btrim(${searchPlaceholder}::text)) AS term
+        ),
+        search_input AS (
+          SELECT
+            term,
+            replace(replace(replace(term, '!', '!!'), '%', '!%'), '_', '!_') AS pattern
+          FROM normalized
+        )
+        SELECT ${buildSearchSelectColumns()}
+        FROM problems
+        CROSS JOIN search_input AS s
+          WHERE s.term <> ''
+          AND (
+            lower(title) LIKE ('%' || s.pattern || '%') ESCAPE '!'
+            OR lower(slug) LIKE ('%' || s.pattern || '%') ESCAPE '!'
+            OR (
+              char_length(s.term) >= 3
+              AND (
+                s.term <% lower(title)
+                OR s.term <% lower(slug)
+              )
+            )
+          )
+        ORDER BY
+          CASE
+            WHEN lower(title) = s.term OR lower(slug) = s.term THEN 0
+            WHEN lower(title) LIKE (s.pattern || '%') ESCAPE '!'
+              OR lower(slug) LIKE (s.pattern || '%') ESCAPE '!' THEN 1
+            WHEN lower(title) LIKE ('%' || s.pattern || '%') ESCAPE '!'
+              OR lower(slug) LIKE ('%' || s.pattern || '%') ESCAPE '!' THEN 2
+            ELSE 3
+          END ASC,
+          greatest(
+            word_similarity(s.term, lower(title)),
+            word_similarity(s.term, lower(slug))
+          ) DESC,
+          similarity(lower(title), s.term) DESC,
+          title ASC,
+          id ASC
+        LIMIT $2
+        OFFSET $3
+      `,
+      [search, perPage, offset],
     )
 
     return {

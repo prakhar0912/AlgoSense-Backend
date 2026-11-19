@@ -3,9 +3,9 @@ import keys from "../../../../config/app.js"
 
 
 const management = new ManagementClient({
-  domain: keys.load_test_parameters.domain,
-  clientId: keys.load_test_parameters.clientId,
-  clientSecret: keys.load_test_parameters.clientSecret,
+  domain: keys.load_test_parameters.domain as string,
+  clientId: keys.load_test_parameters.clientId as string,
+  clientSecret: keys.load_test_parameters.clientSecret as string,
 });
 
 
@@ -18,7 +18,7 @@ for (let i = 1; i <= 50; i++) {
       connection: "Username-Password-Authentication",
       username: `test${i}`,
       email,
-      password: keys.load_test_parameters.test_users_passwords,
+      password: keys.load_test_parameters.test_users_passwords as string,
       email_verified: false,
     });
 

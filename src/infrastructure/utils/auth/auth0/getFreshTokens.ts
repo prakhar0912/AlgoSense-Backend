@@ -29,7 +29,7 @@ const users: Record<string, string> = {};
 for (let i = 1; i <= 50; i++) {
 
   try {
-    let userToken = await getFreshToken(`test${i}`, `test${i}@a.com`, keys.load_test_parameters.test_users_passwords)
+    let userToken = await getFreshToken(`test${i}`, `test${i}@a.com`, keys.load_test_parameters.test_users_passwords as string)
     users[`test${i}`] = userToken
   }
   catch (e) {

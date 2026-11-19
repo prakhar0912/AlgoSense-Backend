@@ -1,8 +1,7 @@
-import keys from "../../../../config/app.js";
+import keys from "../../../../../config/app.js";
 import type { RequestHandler, Request, Response, NextFunction } from "express";
 import { auth, InsufficientScopeError, InvalidRequestError, InvalidTokenError, UnauthorizedError as JwtUnauthorizedError } from "express-oauth2-jwt-bearer";
-import UnauthorizedError from "../../../../errors/unauthorizedError.js";
-import InternalServerError from "../../../../errors/internalServerError.js";
+import { UnauthorizedError, InternalServerError } from "../../../../../errors/index.js";
 
 const auth0Middleware = auth({
   audience: keys.auth0.audience,
@@ -13,6 +12,10 @@ const auth0Middleware = auth({
 const authenticate: RequestHandler = (req: Request, res: Response, next: NextFunction) => {
   auth0Middleware(req, res, (err: unknown) => {
     if (!err) return next();
+
+    if (err instanceof InsufficientScopeError) {
+      return next(new UnauthorizedError("Insufficient permission.", err));
+    }
 
     if (
       err instanceof JwtUnauthorizedError ||
@@ -25,10 +28,6 @@ const authenticate: RequestHandler = (req: Request, res: Response, next: NextFun
           err,
         ),
       );
-    }
-
-    if (err instanceof InsufficientScopeError) {
-      return next(new UnauthorizedError("Insufficient permission.", err));
     }
 
     return next(

@@ -105,7 +105,7 @@ export const worker = new Worker(
 
     let modelResp
     try {
-      modelResp = await services.utils.askGPT(problem, initialSubmission.user_input, signal)
+      modelResp = await services.utils.askJev(problem, initialSubmission.user_input, signal)
     }
     catch (e) {
       throwIfCancelled(signal)

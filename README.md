@@ -97,9 +97,12 @@ Create a dedicated PostgreSQL database, then apply the schema:
 
 ```bash
 psql -d algosense -f src/infrastructure/data-access/init/1-schema.sql
+psql -d algosense -f src/infrastructure/data-access/init/2-problem-search.sql
 ```
 
 The schema creates the `users`, `problems`, and `submissions` tables, along with their enum types, foreign keys, and indexes.
+
+The second script enables `pg_trgm` and adds partial title/slug indexes for `ProblemDAO.searchForUser`. Apply only the second script to an existing database. Search uses the database's `pg_trgm.word_similarity_threshold` (default `0.6`); callers must validate search input and pagination. Blank searches return no rows, and topic filters use the same exact-array matching as `listForUser`.
 
 ### 3. Configure the environment
 

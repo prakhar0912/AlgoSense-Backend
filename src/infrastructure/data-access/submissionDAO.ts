@@ -505,7 +505,6 @@ export default class SubmissionDAO implements ISubmissionDAO {
       [submissionId, userId],
     )
 
-    console.log(result.rows[0])
     return result.rows[0] ? normalizeSubmissionRow(result.rows[0]) : null
   }
 
