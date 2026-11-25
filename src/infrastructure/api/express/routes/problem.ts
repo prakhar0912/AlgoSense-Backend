@@ -55,7 +55,7 @@ router.post('/search', checkPermission([services.permissions.user.viewPartialPro
 })
 
 
-router.get('/all', checkPermission([services.permissions.user.viewPartialProblem]), async (req: Request, res: Response, next: NextFunction) => {
+router.post('/all', checkPermission([services.permissions.user.viewPartialProblem]), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = (req as unknown as JwtRequest)?.auth?.payload.sub
 

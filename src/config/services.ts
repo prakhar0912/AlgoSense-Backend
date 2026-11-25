@@ -66,7 +66,7 @@ export default {
       1: 0.5,
       2: 0.15,
       maxNumber: 3,
-      maxValue: 0.05
+      maxValue: 0.01
     },
     totalScoreWeights: {
       approach_score: 0.45,

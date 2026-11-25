@@ -54,6 +54,8 @@ const auth0Session = auth({
 
 const authLogin = (_req: Request, res: Response) => {
   const requestedPath = _req.query.returnTo
+  const screen_hint = _req.query.screen_hint
+  console.log(_req.query)
   const allowedReturnPaths = new Set([
     "/",
     "/dashboard"
@@ -63,6 +65,9 @@ const authLogin = (_req: Request, res: Response) => {
     allowedReturnPaths.has(requestedPath) ? requestedPath : "/"
 
   void res.oidc.login({
+    authorizationParams: {
+      screen_hint: screen_hint
+    },
     returnTo: new URL(
       returnPath,
       keys.auth0.frontend_origin

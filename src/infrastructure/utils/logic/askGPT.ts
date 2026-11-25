@@ -1,7 +1,7 @@
 import type { Problem } from '../../../entities/index.js';
 import type { ModelResponse } from '../../../interfaces/index.js';
 import keys from "../../../config/app.js"
-
+import { OpenRouterRateLimitError, OpenRouterError } from '../../../errors/index.js';
 
 
 type OpenRouterErrorBody = {
@@ -21,29 +21,6 @@ type OpenRouterResponse = OpenRouterErrorBody & {
       content?: string | null
     }
   }>
-}
-
-export class OpenRouterError extends Error {
-  constructor(
-    message: string,
-    public readonly retryable: boolean,
-    public readonly status?: number,
-    public readonly retryAfterMs?: number
-  ) {
-    super(message)
-    this.name = 'OpenRouterError'
-  }
-}
-
-export class OpenRouterRateLimitError extends OpenRouterError {
-  constructor(
-    message: string,
-    retryAfterMs?: number,
-    status = 429
-  ) {
-    super(message, true, status, retryAfterMs)
-    this.name = 'OpenRouterRateLimitError'
-  }
 }
 
 function parseRetryAfter(value: string | null): number | undefined {
@@ -98,6 +75,7 @@ async function requestOpenRouter(body: unknown, signal?: AbortSignal): Promise<O
     console.log('hehe')
     // HTTP status classification below still applies when the body is malformed.
   }
+
 
   const retryAfterMs = parseRetryAfter(response.headers.get('retry-after'))
   const bodyStatus = typeof data?.error?.code === 'number'

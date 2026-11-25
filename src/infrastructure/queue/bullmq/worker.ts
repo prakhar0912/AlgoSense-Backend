@@ -4,11 +4,11 @@ import pool from "../../data-access/client.js"
 import keys from "../../../config/app.js"
 import services from "../../../config/services.js"
 import { Problem, ShortSubmission, Submission, User, UserScores } from "../../../entities/index.js"
-import { InternalServerError, NotFoundError, UnauthorizedError } from "../../../errors/index.js"
+import { InternalServerError } from "../../../errors/index.js"
 import type { ISubmissionDAO, IValidatorResult, ModelResponse } from "../../../interfaces/index.js"
 import { runInTransaction } from "../../data-access/client.js"
 import { createWorkerProbe } from '../../health-probes/workerProbe.js'
-import { OpenRouterError, OpenRouterRateLimitError } from "../../utils/logic/askGPT.js"
+import { OpenRouterError, OpenRouterRateLimitError } from "../../../errors/index.js"
 
 let shutdownStarted = false;
 
@@ -440,6 +440,11 @@ function calculateRatingChange(problem: Problem, userEloRating: number, userScor
 async function calculateNewUserScores(userId: string, userScores: UserScores | null | undefined, problemId: string, newApproachScore: number, newEdgeCaseScore: number, problemDifficulty: string, submissionDAO: ISubmissionDAO) {
   let userSubmissionsData: { approach_score: number, submitted_at: string, difficulty: string, edge_case_score: number, problem_id: string }[] | []
 
+  let weightedScore = 0;
+  let totalWeight = 0;
+  let weightedEdgeScore = 0
+  let numberOfAttempts = 0
+
   try {
     userSubmissionsData = await submissionDAO.viewScoresByUser(userId)
   }
@@ -447,16 +452,15 @@ async function calculateNewUserScores(userId: string, userScores: UserScores | n
     throw new InternalServerError('Failed to fetch user submissions from the database', e)
   }
 
-  let weightedScore = 0;
-  let totalWeight = 0;
-  let weightedEdgeScore = 0
-  let numberOfAttempts = 0
+  try {
+    numberOfAttempts = await submissionDAO.viewNumberOfSubmissionsPerUserPerProblem(userId, problemId)
+  }
+  catch (e) {
+    throw new InternalServerError('Failed to fetch user submissions from the database', e)
+  }
+
 
   for (const submission of userSubmissionsData) {
-    if (submission.problem_id === problemId) {
-      numberOfAttempts++
-    }
-
     const weight = services.weights.problemDifficultyWeights[submission.difficulty as keyof typeof services.weights.problemDifficultyWeights];
 
     weightedEdgeScore += submission.edge_case_score * weight

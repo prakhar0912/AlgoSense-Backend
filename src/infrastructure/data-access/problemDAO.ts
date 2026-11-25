@@ -3,6 +3,7 @@ import type { PoolClient, QueryResultRow } from "pg"
 
 import { Problem } from "../../entities/index.js"
 import type { IPaginated, IProblemDAO, SearchFiltersPayload } from "../../interfaces/index.js"
+import type { FilterProblemPayload } from "../../interfaces/problem/problemDAO.js"
 
 
 
@@ -405,7 +406,7 @@ function buildProblemValueClause(column: keyof Problem, placeholder: string): st
 
 
 
-function buildPublicFilterClause(filters: OptionalWithUndefined<Partial<PublicProblem>>): { whereClause: string; params: unknown[] } {
+function buildPublicFilterClause(filters: FilterProblemPayload): { whereClause: string; params: unknown[] } {
   const clauses: string[] = ["deleted_at IS NULL"]
   const params: unknown[] = []
 
@@ -431,13 +432,25 @@ function buildPublicFilterClause(filters: OptionalWithUndefined<Partial<PublicPr
       continue
     }
 
-    params.push(key === "difficulty" ? toDifficultyValue(rawValue) : rawValue)
 
     if (
       key === "primary_topics"
       || key === "secondary_topics"
       || key === "similar_problems"
     ) {
+      params.push([rawValue])
+    }
+    else {
+      params.push(key === "difficulty" ? toDifficultyValue(rawValue) : rawValue)
+    }
+
+    if (
+      key === "primary_topics"
+      || key === "secondary_topics"
+    ) {
+      clauses.push(`${column} @> $${params.length}::varchar[]`)
+    }
+    else if (key === "similar_problems") {
       clauses.push(`${column} IS NOT DISTINCT FROM $${params.length}::varchar[]`)
     }
     else if (key === "difficulty") {
@@ -612,7 +625,7 @@ export default class ProblemDAO implements IProblemDAO {
     return result.rows[0] ? normalizeProblemRow(result.rows[0]) : null
   }
 
-  async listForUser(filters: Partial<PublicProblem>, page: number = 1, perPage: number = 10): Promise<IPaginated<PublicProblem>> {
+  async listForUser(filters: FilterProblemPayload, page: number = 1, perPage: number = 10): Promise<IPaginated<PublicProblem>> {
     const { whereClause, params } = buildPublicFilterClause(filters)
     const offset = (page - 1) * perPage
     const result = await this.db.query<PublicProblemRow>(

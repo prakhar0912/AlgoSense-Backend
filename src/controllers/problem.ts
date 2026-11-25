@@ -3,6 +3,7 @@ import { InternalServerError, ValidationError } from "../errors/index.js";
 import type { IPaginated, IRequest, IValidator } from "../interfaces/index.js";
 import type { SearchProblemsForUser, ListProblemsForUser, GetProblemByIdForUser, GetProblemBySlugForUser } from "../use-cases/user/index.js";
 import type { GetProblemBySlugForAdmin, GetProblemByIdForAdmin, ListProblemsForAdmin, CreateProblem, DeleteProblem, UpdateProblem } from "../use-cases/admin/index.js"
+import type { FilterProblemPayload } from "../interfaces/problem/problemDAO.js";
 
 
 // Conforming with Zod for type agreement
@@ -38,7 +39,7 @@ export default class ProblemController {
 
     protected addProblemDataTypeValidator: IValidator<Omit<Problem, 'id' | 'deleted_at'>>,
     protected updateProblemDataTypeValidator: IValidator<OptionalWithUndefined<UpdateProblemPayload>>,
-    protected filterProblemDataTypeValidator: IValidator<OptionalWithUndefined<Omit<Problem, 'hints' | 'approaches' | 'evaluation_criteria'>>>,
+    protected filterProblemDataTypeValidator: IValidator<FilterProblemPayload>,
     protected searchFiltersValidator: IValidator<SearchFiltersPayload>,
     protected searchQueryValidator: IValidator<string | undefined>
   ) { }
@@ -46,8 +47,8 @@ export default class ProblemController {
 
 
   private validatePaginationParams(params?: IRequest['params']) {
-    const page = params?.page;
-    const perPage = params?.perPage;
+    const page = Number(params?.page)
+    const perPage = Number(params?.perPage)
 
     if (
       (page !== undefined && typeof page !== 'number') ||
@@ -101,7 +102,7 @@ export default class ProblemController {
   async getPaginatedProblemsForUser(request: IRequest): Promise<IPaginated<Omit<Problem, 'hints' | 'approaches' | 'evaluation_criteria'>>> {
     let validationResult
     try {
-      validationResult = this.filterProblemDataTypeValidator.validate(request.body as Partial<Omit<Problem, 'hints' | 'approaches' | 'evaluation_criteria'>>)
+      validationResult = this.filterProblemDataTypeValidator.validate(request.body as FilterProblemPayload)
     } catch (e) {
       throw new InternalServerError('User Filter Data Validation Function Failed', e)
     }

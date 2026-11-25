@@ -1,6 +1,6 @@
 import type { Queue } from "bullmq"
 import type { IJobQueue, IJobDetails } from "../../../interfaces/index.js"
-import InternalServerError from "../../../errors/internalServerError.js"
+import { InternalServerError } from "../../../errors/index.js"
 
 export class BullMqQueue<T> implements IJobQueue<T> {
 

@@ -1,6 +1,7 @@
 import type { Problem } from '../../../entities/index.js';
 import type { ModelResponse } from '../../../interfaces/index.js';
 import keys from "../../../config/app.js"
+import { OpenRouterError, OpenRouterRateLimitError } from "../../../errors/index.js"
 
 
 
@@ -39,31 +40,6 @@ type OpenRouterResponse = OpenRouterErrorBody & {
   answers: {
     approaches?: ChoiceObj,
     quality_rating?: ScoreObj
-  }
-}
-
-
-export class OpenRouterError extends Error {
-  constructor(
-    message: string,
-    public readonly retryable: boolean,
-    public readonly status?: number,
-    public readonly retryAfterMs?: number
-  ) {
-    super(message)
-    console.log(message)
-    this.name = 'OpenRouterError'
-  }
-}
-
-export class OpenRouterRateLimitError extends OpenRouterError {
-  constructor(
-    message: string,
-    retryAfterMs?: number,
-    status = 429
-  ) {
-    super(message, true, status, retryAfterMs)
-    this.name = 'OpenRouterRateLimitError'
   }
 }
 

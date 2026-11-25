@@ -4,4 +4,6 @@ export interface IError {
   httpStatusCode: number
   details?: any
   originalError?: any
+  retryable?: boolean
+  retryAfterMs?: number | undefined
 }

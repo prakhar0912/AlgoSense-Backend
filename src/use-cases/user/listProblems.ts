@@ -1,18 +1,7 @@
 import type { Problem } from "../../entities/index.js";
 import { InternalServerError, ValidationError } from "../../errors/index.js";
 import type { IPaginated, IProblemDAO, IUseCase } from "../../interfaces/index.js";
-
-
-
-type OptionalWithUndefined<T> = {
-  [K in keyof T]?: T[K] | undefined
-}
-type FilterProblemPayload = OptionalWithUndefined<
-  Omit<Partial<Problem>, "approaches" | "id" | 'hints' | 'evaluation_criteria'>>;
-
-
-
-
+import type { FilterProblemPayload } from "../../interfaces/problem/problemDAO.js";
 
 export default class ListProblemsForUser implements IUseCase<IPaginated<Omit<Problem, 'approaches' | 'hints' | 'evaluation_criteria'>>> {
   constructor(
@@ -24,10 +13,10 @@ export default class ListProblemsForUser implements IUseCase<IPaginated<Omit<Pro
     }
     let paginatedProblems: IPaginated<Omit<Problem, 'approaches' | 'hints' | 'evaluation_criteria'>>
     try {
-      paginatedProblems = await this.problemDAO.listForUser(filters as Partial<Omit<Problem, 'hints' | 'approaches' | 'evaluation_criteria'>>, page, perPage)
+      paginatedProblems = await this.problemDAO.listForUser(filters, page, perPage)
     }
     catch (e) {
-      throw new InternalServerError('Error while fetching problems from DB')
+      throw new InternalServerError('Error while fetching problems from DB', e)
     }
     return paginatedProblems
   }
