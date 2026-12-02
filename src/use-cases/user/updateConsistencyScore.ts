@@ -1,7 +1,7 @@
 import type { UserScores, User } from "../../entities/index.js";
 import { InternalServerError, UnauthorizedError } from "../../errors/index.js";
 import type { IUseCase } from "../../interfaces/index.js";
-import services from "../../config/services.js";
+import { weights } from "../../config/weights.js";
 import { runInTransaction } from "../../infrastructure/data-access/client.js";
 import UserDAO from "../../infrastructure/data-access/userDAO.js";
 
@@ -152,12 +152,12 @@ export default class UpdateConsistencyScore implements IUseCase<UserScores> {
       0.2 * recencyScore
     ) * 100;
 
-    let totalScore = services.weights.totalScoreWeights.consistency_score * consistencyScore
+    let totalScore = weights.totalScoreWeights.consistency_score * consistencyScore
     if (typeof userScores.edge_case_score === 'number') {
-      totalScore += services.weights.totalScoreWeights.edge_case_score * userScores.edge_case_score
+      totalScore += weights.totalScoreWeights.edge_case_score * userScores.edge_case_score
     }
     if (typeof userScores.approaches_score === 'number') {
-      totalScore += services.weights.totalScoreWeights.approach_score * userScores.approaches_score
+      totalScore += weights.totalScoreWeights.approach_score * userScores.approaches_score
     }
     return { consistencyScore, totalScore }
   }

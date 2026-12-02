@@ -262,7 +262,8 @@ describe("ProblemDAO integration", () => {
       ],
     }
 
-    const updatedMu = await measure(metrics.updateMs, () => problemDAO.update(mu.id, updatedInput))
+    const { problem: updatedMu, oldSlug } = await measure(metrics.updateMs, () => problemDAO.update(mu.id, updatedInput))
+    expect(oldSlug).toBe(mu.slug)
     expect(updatedMu).toBeInstanceOf(Problem)
     expect(updatedMu.id).toBe(mu.id)
     expect(updatedMu.title).toBe(updatedTitle)
@@ -284,11 +285,16 @@ describe("ProblemDAO integration", () => {
     expect(lookedUpUpdatedName?.similar_problems).toEqual(updatedSimilarProblems)
 
     const deleted = await measure(metrics.deleteMs, () => problemDAO.delete(alpha.id))
-    expect(deleted).toBe(true)
-    await expect(measure(metrics.findByIdMs, () => problemDAO.findById(alpha.id))).resolves.toBeNull()
+    expect(deleted).toEqual({ id: alpha.id, slug: alpha.slug, success: true })
+    await expect(measure(metrics.findByIdMs, () => problemDAO.findById(alpha.id))).resolves.toMatchObject({
+      id: alpha.id,
+      deleted_at: expect.any(String),
+    })
+    await expect(problemDAO.findByIdForUsers(alpha.id)).resolves.toBeNull()
+    await expect(problemDAO.delete(alpha.id)).resolves.toEqual({ id: alpha.id, slug: "", success: false })
   })
 
-  it("returns null, empty pages, false deletes, and write failures for missing problems", async () => {
+  it("returns null, empty pages, failed deletions, and write failures for missing problems", async () => {
     const missingProblemId = randomUUID()
     const missingProblemName = `${runId}-missing`
 
@@ -304,7 +310,9 @@ describe("ProblemDAO integration", () => {
       },
     })
 
-    await expect(measure(metrics.deleteMs, () => problemDAO.delete(missingProblemId))).resolves.toBe(false)
+    await expect(measure(metrics.deleteMs, () => problemDAO.delete(missingProblemId))).resolves.toEqual({
+      id: missingProblemId, slug: "", success: false,
+    })
     await expect(measure(metrics.updateMs, () => problemDAO.update(missingProblemId, {
       title: `${runId}-ghost`,
       similar_problems: [`${runId}-ghost-similar`],

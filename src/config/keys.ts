@@ -1,33 +1,23 @@
 import dotenv from 'dotenv';
-import configValidator from '../infrastructure/validation/zod/config/keys.js';
-import type { KeysConfig } from '../infrastructure/validation/zod/config/keys.js';
+import { appKeysValidator, type AppKeys } from '../infrastructure/validation/zod/config/keys.js';
 import type { IValidatorResult } from '../interfaces/validator.js';
 import ValidationError from '../errors/validationError.js';
 import InternalServerError from '../errors/internalServerError.js';
 
 dotenv.config();
 
-let result: IValidatorResult<KeysConfig>
+let result: IValidatorResult<AppKeys>
 
 try {
-  result = configValidator.validate({
+  result = appKeysValidator.validate({
     api: {
       port: process.env.API_PORT as unknown as number,
-    },
-
-    worker: {
-      healthPort: process.env.WORKER_HEALTH_PORT as unknown as number,
     },
 
     mcp: {
       publicUrl: process.env.MCP_PUBLIC_URL as string,
       resourceHost: process.env.MCP_RESOURCE_HOST as string,
       port: process.env.MCP_PORT as unknown as number,
-    },
-
-    redis: {
-      host: process.env.REDIS_HOST as string,
-      port: process.env.REDIS_PORT as unknown as number,
     },
 
     load_test_parameters: {
@@ -39,15 +29,6 @@ try {
     },
 
     env: process.env.NODE_ENV as "development" | "production" | "test",
-    open_router_key: process.env.OPEN_ROUTER_KEY as unknown as string,
-
-    database: {
-      host: process.env.PGHOST as string,
-      port: process.env.PGPORT as unknown as number,
-      user: process.env.PGUSER as string,
-      password: process.env.PGPASSWORD as string,
-      dbName: process.env.PGDATABASE as string,
-    },
 
     auth0: {
       base_url: process.env.API_PUBLIC_URL as string,
@@ -58,6 +39,10 @@ try {
       session_secret: process.env.SESSION_SECRET as string,
       frontend_origin: process.env.FRONTEND_ORIGIN as string,
     },
+    redis_cache_connection: {
+      host: process.env.CACHE_REDIS_HOST as string,
+      port: process.env.CACHE_REDIS_PORT as unknown as number
+    }
   });
 
 }
@@ -69,6 +54,6 @@ if (!result.success || !result.data) {
   throw new ValidationError('Invalid Application Keys in Environment files', result.errors)
 }
 
-const configExports = result.data;
+const appKeys = result.data;
 
-export default configExports
+export default appKeys 

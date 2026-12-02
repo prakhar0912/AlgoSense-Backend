@@ -1,9 +1,7 @@
-import { type Problem, type Submission, type UserScores, type User, ShortSubmission } from "../../entities/index.js";
-import { InternalServerError, NotFoundError, ValidationError, UnauthorizedError } from "../../errors/index.js";
-import type { IJobQueue, IUseCase, IProblemDAO, ISubmissionDAO, IValidatorResult, IValidator, ModelResponse, INotifier, IJobDetails } from "../../interfaces/index.js";
-import services from "../../config/services.js";
+import type { Submission } from "../../entities/index.js";
+import { InternalServerError, NotFoundError, ValidationError } from "../../errors/index.js";
+import type { IJobQueue, IUseCase, IProblemDAO, ISubmissionDAO, IValidatorResult, IValidator, INotifier, IJobDetails } from "../../interfaces/index.js";
 import type { ServerContext } from "@modelcontextprotocol/server";
-import SubmissionDAO from "../../infrastructure/data-access/submissionDAO.js";
 
 
 
@@ -12,8 +10,8 @@ export default class SubmitSolution implements IUseCase<{ submission_id: string 
     private problemDAO: IProblemDAO,
     private submissionDAO: ISubmissionDAO,
     private userSolutionValidator: IValidator<string>,
-    protected evaluationQueue: IJobQueue<string>,
-    private progressNotifier?: INotifier
+    private evaluationQueue: IJobQueue<string>,
+    private progressNotifier: INotifier
   ) { }
 
   async call(userId: string, problemId: string, userInput: string, mcpServerContext?: ServerContext): Promise<{ submission_id: string | undefined }> {

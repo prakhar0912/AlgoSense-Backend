@@ -5,6 +5,8 @@ import InternalServerError from "./internalServerError.js";
 import ForbiddenError from "./forbiddenError.js";
 import OpenRouterError from "./openRouterError.js";
 import OpenRouterRateLimitError from "./openRouterRateLimitError.js";
+import RateLimitError from "./rateLimitError.js";
+import ServiceUnavailableError from "./serviceUnavailableError.js";
 
 export {
   ForbiddenError,
@@ -14,4 +16,6 @@ export {
   InternalServerError,
   OpenRouterError,
   OpenRouterRateLimitError,
+  RateLimitError,
+  ServiceUnavailableError,
 }

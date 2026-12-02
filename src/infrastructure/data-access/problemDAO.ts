@@ -517,7 +517,7 @@ export default class ProblemDAO implements IProblemDAO {
     throw new Error("Problem creation data didn't persist in the database")
   }
 
-  async update(problemId: string, payload: Partial<Problem>): Promise<Problem> {
+  async update(problemId: string, payload: Partial<Problem>): Promise<{ problem: Problem, oldSlug: string }> {
     const setClauses: string[] = []
     const params: unknown[] = []
 
@@ -542,35 +542,43 @@ export default class ProblemDAO implements IProblemDAO {
         throw new Error("Nothing to update, but couldn't find problem")
       }
 
-      return existingProblem
+      return { problem: existingProblem, oldSlug: existingProblem.slug }
     }
 
     params.push(problemId)
 
-    const result = await this.db.query<ProblemRow>(
+    const result = await this.db.query<ProblemRow & { old_slug: string }>(
       `
         UPDATE problems
         SET ${setClauses.join(", ")}
         WHERE id = $${params.length}
-        RETURNING ${buildSelectColumns()}
+        RETURNING ${buildSelectColumns()}, OLD.slug AS old_slug
       `,
       params,
     )
 
     if (result.rows[0]) {
-      return normalizeProblemRow(result.rows[0])
+      return {
+        problem: normalizeProblemRow(result.rows[0]),
+        oldSlug: result.rows[0].old_slug,
+      }
     }
 
     throw new Error("Couldn't persist Problem data update in database")
   }
 
-  async delete(problemId: string): Promise<boolean> {
-    const result = await this.db.query(
-      "UPDATE problems SET deleted_at = $2 WHERE id = $1 AND deleted_at IS NULL RETURNING id",
+  async delete(problemId: string): Promise<{ id: string, slug: string, success: boolean }> {
+    const result = await this.db.query<Pick<ProblemRow, "id" | "slug">>(
+      "UPDATE problems SET deleted_at = $2 WHERE id = $1 AND deleted_at IS NULL RETURNING id, slug",
       [problemId, new Date().toISOString()],
     )
 
-    return result.rowCount === 1
+    const deletedProblem = result.rows[0]
+    if (!deletedProblem) {
+      return { id: problemId, slug: "", success: false }
+    }
+
+    return { id: deletedProblem.id, slug: deletedProblem.slug, success: true }
   }
 
   async findByIdForSubmission(problemId: string): Promise<Problem | null> {
@@ -589,6 +597,15 @@ export default class ProblemDAO implements IProblemDAO {
     )
 
     return result.rows[0] ? normalizeProblemRow(result.rows[0]) : null
+  }
+
+  async findSlugById(problemId: string): Promise<string | null> {
+    const result = await this.db.query<Pick<ProblemRow, "slug">>(
+      "SELECT slug FROM problems WHERE id = $1 LIMIT 1",
+      [problemId],
+    )
+
+    return result.rows[0]?.slug ?? null
   }
 
   async list(filters: Partial<Problem>, page: number, perPage: number): Promise<IPaginated<Problem>> {

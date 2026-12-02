@@ -11,4 +11,5 @@ export type { ILoginResponse } from "./user/loginResponse.js";
 export type { IUserDAO } from "./user/userDAO.js";
 export type { IJobQueue, IJobDetails } from "./jobQueue.js"
 export type { IHealthProbeState, IProbe, IProbeOptions } from "./healthProbe.js"
-
+export type { IUserRateLimiter } from "./userRateLimiter.js"
+export type { ICache, ICacheWithGenerations, CacheGenerationScope, CacheRead, ProblemCacheInvalidation } from './cache.js'

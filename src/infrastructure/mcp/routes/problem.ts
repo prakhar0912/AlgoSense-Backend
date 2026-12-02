@@ -2,10 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { AuthInfo } from '@modelcontextprotocol/server';
 import requireScope from "../../utils/auth/auth0/mcpAuthorization.js";
-import services from "../../../config/services.js";
-import ProblemController from "../../../controllers/problem.js";
-import { GetProblemByIdForAdmin, GetProblemBySlugForAdmin, ListProblemsForAdmin, CreateProblem, DeleteProblem, UpdateProblem } from '../../../use-cases/admin/index.js'
-import { GetProblemByIdForUser, GetProblemBySlugForUser, ListProblemsForUser } from '../../../use-cases/user/index.js'
+import services from "../../../config/app-services.js";
 import UnauthorizedError from "../../../errors/unauthorizedError.js";
 import InternalServerError from "../../../errors/internalServerError.js";
 import { sanitize } from "isomorphic-dompurify";
@@ -33,23 +30,8 @@ const problemOutputSchema = z.object({
   deleted_at: z.string().nullable(),
 });
 
-const problemDAO = new services.problem.DAO()
 
-const problemController = new ProblemController(
-  new ListProblemsForAdmin(problemDAO),
-  new ListProblemsForUser(problemDAO),
-  new GetProblemByIdForUser(problemDAO),
-  new GetProblemByIdForAdmin(problemDAO),
-  new GetProblemBySlugForUser(problemDAO),
-  new GetProblemBySlugForAdmin(problemDAO),
-  new CreateProblem(problemDAO, services.problem.validators.problemValidator),
-  new DeleteProblem(problemDAO),
-  new UpdateProblem(problemDAO, services.problem.validators.updateProblemValidatorForAdmin),
-
-  services.problem.validators.problemValidator,
-  services.problem.validators.updateProblemValidatorForAdmin,
-  services.problem.validators.filterProblemsForUser
-)
+const problemController = services.problem.controller
 
 
 export default function registerProblemTools(server: McpServer, authInfo: AuthInfo) {

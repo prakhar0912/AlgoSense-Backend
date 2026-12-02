@@ -1,8 +1,10 @@
 import { UnrecoverableError, Worker } from "bullmq"
 import express from 'express'
 import pool from "../../data-access/client.js"
-import keys from "../../../config/app.js"
-import services from "../../../config/services.js"
+import keys from "../../../config/worker-keys.js"
+import databaseKeys from "../../../config/database-keys.js"
+import workerServices from "../../../config/worker-services.js"
+import { weights } from "../../../config/weights.js"
 import { Problem, ShortSubmission, Submission, User, UserScores } from "../../../entities/index.js"
 import { InternalServerError } from "../../../errors/index.js"
 import type { ISubmissionDAO, IValidatorResult, ModelResponse } from "../../../interfaces/index.js"
@@ -27,7 +29,7 @@ async function shutdownWorker(failed = false): Promise<void> {
   } finally {
     const dependencyResults = await Promise.allSettled([
       pool.end(),
-      services.queue.evaluationQueue.close(),
+      workerServices.queue.evaluationQueue.close(),
     ]);
 
     for (const result of dependencyResults) {
@@ -73,8 +75,8 @@ export const worker = new Worker(
   'submission-evaluation-queue',
   async (job, token, signal) => {
     throwIfCancelled(signal)
-    const submissionDAOInstance = new services.submission.DAO()
-    const problemDAOInstance = new services.problem.DAO()
+    const submissionDAOInstance = new workerServices.dao.submission()
+    const problemDAOInstance = new workerServices.dao.problem()
 
     let submissionId: string = job.data
     console.log("Worker Started on: ", submissionId)
@@ -105,13 +107,13 @@ export const worker = new Worker(
 
     let modelResp
     try {
-      modelResp = await services.utils.askJev(problem, initialSubmission.user_input, signal)
+      modelResp = await workerServices.utils.askJev(problem, initialSubmission.user_input, signal)
     }
     catch (e) {
       throwIfCancelled(signal)
       if (e instanceof OpenRouterRateLimitError) {
         const delay = Math.max(1_000, e.retryAfterMs ?? 60_000)
-        await services.queue.evaluationQueue.rateLimit(delay)
+        await workerServices.queue.evaluationQueue.rateLimit(delay)
         if (job.attemptsStarted >= 20) {
           throw new UnrecoverableError('OpenRouter remained rate-limited after repeated attempts')
         }
@@ -129,7 +131,7 @@ export const worker = new Worker(
 
     let validatedModelResp: IValidatorResult<ModelResponse>
     try {
-      validatedModelResp = services.problem.validators.modelResponseValidator.validate(modelResp)
+      validatedModelResp = workerServices.validators.problem.modelResponseValidator.validate(modelResp)
     }
     catch (e) {
       throw new InternalServerError('Error while validating model response')
@@ -148,8 +150,8 @@ export const worker = new Worker(
     let max = 0
 
     for (const edgeCase of validatedData.edge_cases) {
-      max += services.weights.edgeCaseImportanceWeights[edgeCase.importance as keyof typeof services.weights.edgeCaseImportanceWeights];
-      earned += services.weights.edgeCaseImportanceWeights[edgeCase.importance as keyof typeof services.weights.edgeCaseImportanceWeights] * services.weights.edgeCaseCoverageWeights[edgeCase.coverage as keyof typeof services.weights.edgeCaseCoverageWeights]
+      max += weights.edgeCaseImportanceWeights[edgeCase.importance as keyof typeof weights.edgeCaseImportanceWeights];
+      earned += weights.edgeCaseImportanceWeights[edgeCase.importance as keyof typeof weights.edgeCaseImportanceWeights] * weights.edgeCaseCoverageWeights[edgeCase.coverage as keyof typeof weights.edgeCaseCoverageWeights]
 
       finalEdgeCaseData.push({
         description: edgeCase.case,
@@ -163,7 +165,7 @@ export const worker = new Worker(
       edgeCaseScore = Math.ceil((earned / max) * 100)
     }
 
-    const finalApproachScore = services.weights.approachScoreWeights[data['user_explanation_rating'] as keyof typeof services.weights.approachScoreWeights]
+    const finalApproachScore = weights.approachScoreWeights[data['user_explanation_rating'] as keyof typeof weights.approachScoreWeights]
 
     throwIfCancelled(signal)
 
@@ -171,8 +173,8 @@ export const worker = new Worker(
 
       throwIfCancelled(signal)
 
-      const submissionDAO = new services.submission.DAO(client)
-      const userDAO = new services.user.DAO(client)
+      const submissionDAO = new workerServices.dao.submission(client)
+      const userDAO = new workerServices.dao.user(client)
 
 
       let user: User | null
@@ -293,8 +295,8 @@ export const worker = new Worker(
   {
     autorun: false,
     connection: {
-      host: keys.redis.host,
-      port: keys.redis.port
+      host: databaseKeys.redis.host,
+      port: databaseKeys.redis.port
     },
     concurrency: 5,
     limiter: {
@@ -309,7 +311,7 @@ async function handleFailedJobs(submissionId: string, error: Error) {
   let marked
   console.log("Marking submission as failed: ", submissionId)
   try {
-    const submissionDAO = new services.submission.DAO()
+    const submissionDAO = new workerServices.dao.submission()
     marked = await submissionDAO.markFailed(submissionId, error.message)
   }
   catch (error) {
@@ -383,7 +385,7 @@ function calculateRatingChange(problem: Problem, userEloRating: number, userScor
 
   const userPerformance: number = 0.55 * (finalApproachScore / 100) +
     0.25 * (edgeCaseScore / 100) +
-    0.20 * (services.weights.problemDifficultyWeights[problem.difficulty as keyof typeof services.weights.problemDifficultyWeights] / 100)
+    0.20 * (weights.problemDifficultyWeights[problem.difficulty as keyof typeof weights.problemDifficultyWeights] / 100)
 
   // console.log("User Performance: ", userPerformance)
 
@@ -424,16 +426,16 @@ function calculateRatingChange(problem: Problem, userEloRating: number, userScor
   // console.log("Expected user performance: ", expectedUserPerformance)
 
   let numberOfAttemptsModifier = 1
-  if (numberOfAttempts >= services.weights.numberOfAttemptsModifier.maxNumber) {
-    numberOfAttemptsModifier = services.weights.numberOfAttemptsModifier.maxValue
+  if (numberOfAttempts >= weights.numberOfAttemptsModifier.maxNumber) {
+    numberOfAttemptsModifier = weights.numberOfAttemptsModifier.maxValue
   }
   else {
-    numberOfAttemptsModifier = services.weights.numberOfAttemptsModifier[numberOfAttempts as keyof typeof services.weights.numberOfAttemptsModifier]
+    numberOfAttemptsModifier = weights.numberOfAttemptsModifier[numberOfAttempts as keyof typeof weights.numberOfAttemptsModifier]
   }
 
   // console.log("Attempt based modifier: ", numberOfAttemptsModifier)
 
-  const ratingChange = numberOfAttemptsModifier * services.weights.elo_k_weight * (userPerformance - expectedUserPerformance)
+  const ratingChange = numberOfAttemptsModifier * weights.elo_k_weight * (userPerformance - expectedUserPerformance)
   return ratingChange
 }
 
@@ -461,14 +463,14 @@ async function calculateNewUserScores(userId: string, userScores: UserScores | n
 
 
   for (const submission of userSubmissionsData) {
-    const weight = services.weights.problemDifficultyWeights[submission.difficulty as keyof typeof services.weights.problemDifficultyWeights];
+    const weight = weights.problemDifficultyWeights[submission.difficulty as keyof typeof weights.problemDifficultyWeights];
 
     weightedEdgeScore += submission.edge_case_score * weight
     weightedScore += submission.approach_score * weight;
     totalWeight += weight;
   }
 
-  const weight = services.weights.problemDifficultyWeights[problemDifficulty as keyof typeof services.weights.problemDifficultyWeights]
+  const weight = weights.problemDifficultyWeights[problemDifficulty as keyof typeof weights.problemDifficultyWeights]
   weightedScore += newApproachScore * weight
   weightedEdgeScore += newEdgeCaseScore * weight
   totalWeight += weight
@@ -476,11 +478,11 @@ async function calculateNewUserScores(userId: string, userScores: UserScores | n
   let mergedApproachScore = Number.isNaN(weightedScore / totalWeight) ? 0 : Math.round(weightedScore / totalWeight);
   let mergedEdgeCaseScore = Number.isNaN(weightedEdgeScore / totalWeight) ? 0 : Math.round(weightedEdgeScore / totalWeight);
 
-  let totalScore = services.weights.totalScoreWeights.approach_score * mergedApproachScore
-    + services.weights.totalScoreWeights.edge_case_score * mergedEdgeCaseScore
+  let totalScore = weights.totalScoreWeights.approach_score * mergedApproachScore
+    + weights.totalScoreWeights.edge_case_score * mergedEdgeCaseScore
 
   if (userScores !== undefined && userScores !== null && Number.isFinite(userScores.consistency_score)) {
-    totalScore += services.weights.totalScoreWeights.consistency_score * userScores?.consistency_score
+    totalScore += weights.totalScoreWeights.consistency_score * userScores?.consistency_score
   }
   return { mergedApproachScore, mergedEdgeCaseScore, totalScore, numberOfAttempts }
 }

@@ -1,9 +1,5 @@
 import express, { type NextFunction, type Request, type Response } from 'express'
-import services from '../../../../config/services.js'
-import AdminController from '../../../../controllers/admin.js'
-import { GetProblemByIdForAdmin, GetProblemBySlugForAdmin, ListProblemsForAdmin, CreateProblem, DeleteProblem, ListUsers, RemoveUser, ToggleBanUser, UpdateUser, UpdateProblem } from '../../../../use-cases/admin/index.js'
-import { SearchProblemsForUser, GetProblemByIdForUser, GetProblemBySlugForUser, ListProblemsForUser } from '../../../../use-cases/user/index.js'
-import ProblemController from '../../../../controllers/problem.js'
+import services from '../../../../config/app-services.js'
 import { UnauthorizedError } from '../../../../errors/index.js'
 import type { AuthResult } from 'express-oauth2-jwt-bearer'
 import checkPermission from '../middlewares/auth/authorization.js'
@@ -13,38 +9,9 @@ type JwtRequest = Omit<Request, 'auth'> & {
 }
 // TODO: Implement seeing submissions of a user
 
-const userDAO = new services.user.DAO()
-const problemDAO = new services.problem.DAO()
 
-
-const adminController = new AdminController(
-  new ListUsers(userDAO),
-  new RemoveUser(userDAO),
-  new ToggleBanUser(userDAO),
-  new UpdateUser(userDAO, services.user.validators.updateUser),
-
-  services.user.validators.filterUsers,
-  services.user.validators.updateUser,
-)
-
-const problemController = new ProblemController(
-  new ListProblemsForAdmin(problemDAO),
-  new ListProblemsForUser(problemDAO),
-  new GetProblemByIdForUser(problemDAO),
-  new GetProblemByIdForAdmin(problemDAO),
-  new GetProblemBySlugForUser(problemDAO),
-  new GetProblemBySlugForAdmin(problemDAO),
-  new CreateProblem(problemDAO, services.problem.validators.problemValidator),
-  new DeleteProblem(problemDAO),
-  new UpdateProblem(problemDAO, services.problem.validators.updateProblemValidatorForAdmin),
-  new SearchProblemsForUser(problemDAO),
-
-  services.problem.validators.problemValidator,
-  services.problem.validators.updateProblemValidatorForAdmin,
-  services.problem.validators.filterProblemsForUser,
-  services.problem.validators.searchFiltersForUserValidator,
-  services.problem.validators.searchQueryValidator,
-)
+const adminController = services.admin.controller
+const problemController = services.problem.controller
 
 const router = express.Router()
 

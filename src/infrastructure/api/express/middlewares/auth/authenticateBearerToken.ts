@@ -1,4 +1,4 @@
-import keys from "../../../../../config/app.js";
+import keys from "../../../../../config/keys.js";
 import type { RequestHandler, Request, Response, NextFunction } from "express";
 import { auth, InsufficientScopeError, InvalidRequestError, InvalidTokenError, UnauthorizedError as JwtUnauthorizedError } from "express-oauth2-jwt-bearer";
 import { UnauthorizedError, InternalServerError } from "../../../../../errors/index.js";

@@ -4,38 +4,16 @@ import type { AuthInfo } from '@modelcontextprotocol/server';
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import UserController from '../../../controllers/user.js'
-import services from '../../../config/services.js'
-import { GetSubmissionById, GetUserSubmissionsByUserId, UpdateUserProfile, RegisterUser, DeleteUser, FindUserbyId, SubmitSolution, UpdateConsistencyScore, UpdateUserScore } from '../../../use-cases/user/index.js'
-import UnauthorizedError from '../../../errors/unauthorizedError.js'
+import services from '../../../config/app-services.js'
+import { UnauthorizedError } from '../../../errors/index.js'
 import requireScope from "../../utils/auth/auth0/mcpAuthorization.js";
 import InternalServerError from "../../../errors/internalServerError.js";
 import { sanitize } from "isomorphic-dompurify";
 
 import { RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps";
 
-const userDAO = new services.user.DAO()
-const problemDAO = new services.problem.DAO()
-const submissionDAO = new services.submission.DAO()
 
-
-const userController = new UserController(
-  new FindUserbyId(userDAO),
-  new DeleteUser(userDAO),
-  new SubmitSolution(problemDAO, submissionDAO, services.problem.validators.problemSolutionValidator, services.queue.evaluationQueue),
-
-  new UpdateConsistencyScore(),
-  new UpdateUserScore(userDAO),
-  new UpdateUserProfile(userDAO, services.user.validators.updateUser),
-  new RegisterUser(userDAO, services.user.validators.registerValidator),
-  new GetSubmissionById(submissionDAO),
-  new GetUserSubmissionsByUserId(submissionDAO),
-
-  services.user.validators.updateUser,
-
-  services.user.notifier
-)
-
+const userController = services.user.controller
 
 
 export default function registerUserTools(server: McpServer, authInfo: AuthInfo) {

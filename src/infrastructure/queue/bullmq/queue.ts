@@ -1,10 +1,16 @@
-import type { Queue } from "bullmq"
+import { Queue, type QueueOptions } from "bullmq"
 import type { IJobQueue, IJobDetails } from "../../../interfaces/index.js"
 import { InternalServerError } from "../../../errors/index.js"
 
 export class BullMqQueue<T> implements IJobQueue<T> {
+  private bullmqQueue: Queue
 
-  constructor(protected bullmqQueue: Queue) { }
+  constructor(
+    private readonly queueName: string,
+    private readonly queueOptions: QueueOptions
+  ) {
+    this.bullmqQueue = new Queue(queueName, queueOptions)
+  }
 
   async rateLimit(durationMs: number): Promise<void> {
     await this.bullmqQueue.rateLimit(durationMs)

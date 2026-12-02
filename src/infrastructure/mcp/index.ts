@@ -7,7 +7,7 @@ import {
 } from '@modelcontextprotocol/express';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import type { AuthInfo } from '@modelcontextprotocol/server';
-import config from '../../config/app.js';
+import config from '../../config/keys.js';
 import { auth0McpTokenVerifier } from '../utils/auth/auth0/mcpAuth.js';
 import { getServer } from './server.js';
 import type { Express } from 'express';

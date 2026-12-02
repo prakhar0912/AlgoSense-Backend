@@ -1,0 +1,138 @@
+# A separate, rebuildable cache; BullMQ continues using the existing redis host.
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-cache
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: algosense
+    app.kubernetes.io/component: redis-cache
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis-cache
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  # Two independent cache servers behind one Service would split policy state.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: algosense
+      app.kubernetes.io/component: redis-cache
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: algosense
+        app.kubernetes.io/component: redis-cache
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: redis
+          image: redis:8-alpine
+          imagePullPolicy: IfNotPresent
+          command: ["redis-server", "/etc/redis/redis.conf"]
+          ports:
+            - name: redis
+              containerPort: 6379
+          lifecycle:
+            postStart:
+              exec:
+                command: ["sh", "/cache-bootstrap/load-functions.sh"]
+          startupProbe:
+            exec:
+              command:
+                - sh
+                - -ec
+                - redis-cli --raw FUNCTION LIST LIBRARYNAME adaptive_cache_v4 | grep -Fxq adaptive_cache_v4_execute
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 30
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -ec
+                - redis-cli --raw FUNCTION LIST LIBRARYNAME adaptive_cache_v4 | grep -Fxq adaptive_cache_v4_execute
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command: ["sh", "-ec", "test \"$(redis-cli --raw PING)\" = PONG"]
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: redis-config
+              mountPath: /etc/redis
+              readOnly: true
+            - name: functions
+              mountPath: /cache-functions
+              readOnly: true
+            - name: bootstrap
+              mountPath: /cache-bootstrap
+              readOnly: true
+      volumes:
+        - name: data
+          emptyDir:
+            sizeLimit: 16Mi
+        - name: redis-config
+          configMap:
+            name: algosense-cache-server-config
+        - name: functions
+          configMap:
+            name: algosense-cache-functions
+        - name: bootstrap
+          configMap:
+            name: algosense-cache-bootstrap
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redis-cache
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: algosense
+      app.kubernetes.io/component: redis-cache
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: algosense
+              app.kubernetes.io/component: api
+      ports:
+        - protocol: TCP
+          port: 6379

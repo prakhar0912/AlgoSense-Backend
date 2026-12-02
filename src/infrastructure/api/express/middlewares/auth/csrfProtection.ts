@@ -1,6 +1,6 @@
 import type { RequestHandler } from "express";
 import { ForbiddenError } from "../../../../../errors/index.js";
-import keys from "../../../../../config/app.js"
+import keys from "../../../../../config/keys.js"
 
 const safeMethods = new Set([
   'GET',

@@ -59,6 +59,7 @@
     "morgan": "^1.11.0",
     "openai": "^6.48.0",
     "pg": "^8.22.0",
+    "rate-limiter-flexible": "^11.6.1",
     "zod": "^4.4.3"
   }
 }

@@ -8,8 +8,9 @@ import type { IError } from '../../../interfaces/index.js'
 import restApiProbe from '../../health-probes/restApiProbe.js'
 import { auth0Session, authLogin, session } from './middlewares/auth/session.js'
 import authenticateSession from './middlewares/auth/sessionAuth.js'
-import keys from "../../../config/app.js"
+import appKeys from "../../../config/keys.js"
 import csrfProtection from './middlewares/auth/csrfProtection.js'
+import RateLimitError from '../../../errors/rateLimitError.js'
 
 
 
@@ -19,7 +20,7 @@ const app: express.Application = express()
 
 restApiProbe.attach(app)
 
-if (keys.env === "production") {
+if (appKeys.env === "production") {
   app.set("trust proxy", 1)
 }
 
@@ -55,6 +56,12 @@ app.use(/(.*)/, (req: Request, res: Response) => {
 app.use(methodOverride())
 app.use((err: IError & { statusCode?: number, status?: number }, _req: express.Request, res: express.Response, next: express.NextFunction) => {
   console.error(err)
+  if (err instanceof RateLimitError) {
+    res.setHeader(
+      "Retry-After",
+      String(Math.max(1, Math.ceil(err.retryAfterMs / 1000)))
+    )
+  }
   res.status(err.httpStatusCode ?? err.statusCode ?? err.status ?? 500).json({
     error: err.name,
     message: err.message,

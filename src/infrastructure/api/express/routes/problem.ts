@@ -1,8 +1,5 @@
 import express, { type NextFunction, type Request, type Response } from 'express'
-import services from '../../../../config/services.js'
-import { GetProblemByIdForAdmin, GetProblemBySlugForAdmin, ListProblemsForAdmin, CreateProblem, DeleteProblem, UpdateProblem } from '../../../../use-cases/admin/index.js'
-import { SearchProblemsForUser, GetProblemByIdForUser, GetProblemBySlugForUser, ListProblemsForUser } from '../../../../use-cases/user/index.js'
-import ProblemController from '../../../../controllers/problem.js'
+import services from '../../../../config/app-services.js'
 import type { AuthResult } from 'express-oauth2-jwt-bearer'
 import { UnauthorizedError } from '../../../../errors/index.js'
 import checkPermission from '../middlewares/auth/authorization.js'
@@ -11,28 +8,8 @@ type JwtRequest = Omit<Request, 'auth'> & {
   auth?: AuthResult
 }
 
-const problemDAO = new services.problem.DAO()
 
-
-const problemController = new ProblemController(
-  new ListProblemsForAdmin(problemDAO),
-  new ListProblemsForUser(problemDAO),
-  new GetProblemByIdForUser(problemDAO),
-  new GetProblemByIdForAdmin(problemDAO),
-  new GetProblemBySlugForUser(problemDAO),
-  new GetProblemBySlugForAdmin(problemDAO),
-  new CreateProblem(problemDAO, services.problem.validators.problemValidator),
-  new DeleteProblem(problemDAO),
-  new UpdateProblem(problemDAO, services.problem.validators.updateProblemValidatorForAdmin),
-  new SearchProblemsForUser(problemDAO),
-
-  services.problem.validators.problemValidator,
-  services.problem.validators.updateProblemValidatorForAdmin,
-  services.problem.validators.filterProblemsForUser,
-  services.problem.validators.searchFiltersForUserValidator,
-  services.problem.validators.searchQueryValidator,
-)
-
+const problemController = services.problem.controller
 
 const router = express.Router()
 

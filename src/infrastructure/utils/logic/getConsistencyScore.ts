@@ -1,4 +1,3 @@
-
 export default (daysLoggedIn: string[]): number => {
 
   const today = new Date();

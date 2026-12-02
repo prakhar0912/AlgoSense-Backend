@@ -5,7 +5,7 @@ WORKDIR /app
 
 FROM base AS build
 COPY package.json package-lock.json ./
-RUN --mount=type=cache,target=/root/.npm npm ci
+RUN --mount=type=cache,target=/root/.npm,sharing=locked npm ci
 
 COPY tsconfig.json vite.config.ts ./
 COPY build-scripts ./build-scripts
@@ -19,7 +19,8 @@ FROM base AS production-dependencies
 
 ENV NODE_ENV=production
 COPY package.json package-lock.json ./
-RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev && npm cache clean --force
+# BuildKit retains the npm cache outside image layers; preserve it between stages.
+RUN --mount=type=cache,target=/root/.npm,sharing=locked npm ci --omit=dev
 
 FROM base AS runtime
 

@@ -1,6 +1,6 @@
 import type { Problem } from '../../../entities/index.js';
 import type { ModelResponse } from '../../../interfaces/index.js';
-import keys from "../../../config/app.js"
+import keys from "../../../config/worker-keys.js"
 import { OpenRouterError, OpenRouterRateLimitError } from "../../../errors/index.js"
 
 
@@ -329,7 +329,7 @@ export default async (problem: Problem, userInput: string, signal?: AbortSignal)
   const models = 'perplexity/pplx-decider-flash-v1.3:free'
 
 
-  if (keys.load_test_parameters.load_testing) {
+  if (keys.load_testing_mode) {
     return {
       user_explanation_identified_apporach: 'Removal Simulation by Character',
       user_explanation_rating: 'correct',

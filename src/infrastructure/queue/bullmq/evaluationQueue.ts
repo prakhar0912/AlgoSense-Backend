@@ -1,9 +1,7 @@
-import { Queue } from "bullmq"
 import { BullMqQueue } from "./queue.js"
-import keys from '../../../config/app.js'
+import keys from '../../../config/database-keys.js'
 
-
-const submissionEvaluationQueue: Queue = new Queue('submission-evaluation-queue', {
+export const evaluationQueue = new BullMqQueue<string>('submission-evaluation-queue', {
   connection: {
     host: keys.redis.host,
     port: keys.redis.port
@@ -24,5 +22,3 @@ const submissionEvaluationQueue: Queue = new Queue('submission-evaluation-queue'
     }
   }
 })
-
-export const evaluationQueue = new BullMqQueue<string>(submissionEvaluationQueue)

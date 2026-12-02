@@ -12,8 +12,7 @@ await jest.unstable_mockModule("../client.js", () => ({
   default: mockedClient,
 }))
 
-// const { default: ProblemDAO } = await import("../problemDAO.js")
-import ProblemDAO from "../problemDAO.js"
+const { default: ProblemDAO } = await import("../problemDAO.js")
 
 type DbClient = Pick<PoolClient, "query">
 
@@ -540,7 +539,7 @@ describe("ProblemDAO unit", () => {
     })
   })
 
-  it("updates a problem, ignores id in the payload, and throws when no row is persisted", async () => {
+  it("updates a problem and returns its previous slug atomically, ignores payload id, and rejects missing rows", async () => {
     const approaches = [buildApproach({
       type: "hash map",
       primary_technique: "lookup table",
@@ -581,7 +580,7 @@ describe("ProblemDAO unit", () => {
     })
 
     query.mockResolvedValueOnce({
-      rows: [updatedRow],
+      rows: [{ ...updatedRow, old_slug: "two-sum" }],
       rowCount: 1,
     } as never)
 
@@ -595,6 +594,7 @@ describe("ProblemDAO unit", () => {
 
     const [sql, params] = call
     expect(sql).toContain("UPDATE problems")
+    expect(sql).toContain("OLD.slug AS old_slug")
     expect(sql).toContain("rating = $3::double precision")
     expect(sql).toContain("slug = $4")
     expect(sql).toContain("hints = $5::varchar[]")
@@ -618,7 +618,10 @@ describe("ProblemDAO unit", () => {
       payload.evaluation_criteria,
       "problem-123",
     ])
-    expect(result).toEqual(buildProblem({
+    expect(result.oldSlug).toBe("two-sum")
+    expect(result.problem).toBeInstanceOf(Problem)
+    expect(result.problem).not.toHaveProperty("old_slug")
+    expect(result.problem).toEqual(buildProblem({
       id: "problem-123",
       title: "Two Sum Updated",
       description: "Updated description with enough detail.",
@@ -644,10 +647,60 @@ describe("ProblemDAO unit", () => {
     })).rejects.toThrow("Couldn't persist Problem data update in database")
   })
 
-  it("returns explicit booleans from delete", async () => {
+  it("returns the current slug as oldSlug for an update that does not change the slug", async () => {
+    const row = buildProblemRow({ title: "Updated title" })
+    query.mockResolvedValueOnce({
+      rows: [{ ...row, old_slug: row.slug }],
+      rowCount: 1,
+    } as never)
+
+    const result = await dao.update(row.id, { title: row.title })
+
+    expect(result.oldSlug).toBe(row.slug)
+    expect(result.problem.slug).toBe(row.slug)
+    expect(result.problem.title).toBe(row.title)
+    expect(query).toHaveBeenCalledTimes(1)
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining("OLD.slug AS old_slug"),
+      [row.title, row.id],
+    )
+  })
+
+  it.each([{}, { id: "ignored-id" }])("returns the existing problem and slug for a no-op payload %j", async (payload) => {
+    const row = buildProblemRow()
+    query.mockResolvedValueOnce({ rows: [row], rowCount: 1 } as never)
+
+    const result = await dao.update(row.id, payload)
+
+    expect(result.oldSlug).toBe(row.slug)
+    expect(result.problem).toEqual(buildProblem())
+    expect(query).toHaveBeenCalledTimes(1)
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining("SELECT"),
+      [row.id],
+    )
+  })
+
+  it("rejects an empty update when the existing problem cannot be found", async () => {
+    query.mockResolvedValueOnce({ rows: [], rowCount: 0 } as never)
+
+    await expect(dao.update("missing-problem", {})).rejects.toThrow(
+      "Nothing to update, but couldn't find problem",
+    )
+  })
+
+  it("propagates database errors from update without wrapping them", async () => {
+    const error = new Error("database unavailable")
+    query.mockRejectedValueOnce(error)
+
+    await expect(dao.update("problem-123", { slug: "new-slug" })).rejects.toBe(error)
+    expect(query).toHaveBeenCalledTimes(1)
+  })
+
+  it("returns the deleted identity and explicit success from delete", async () => {
     query
       .mockResolvedValueOnce({
-        rows: [{ id: "problem-123" }],
+        rows: [{ id: "problem-123", slug: "two-sum" }],
         rowCount: 1,
       } as never)
       .mockResolvedValueOnce({
@@ -655,7 +708,7 @@ describe("ProblemDAO unit", () => {
         rowCount: 0,
       } as never)
 
-    await expect(dao.delete("problem-123")).resolves.toBe(true)
-    await expect(dao.delete("missing-problem")).resolves.toBe(false)
+    await expect(dao.delete("problem-123")).resolves.toEqual({ id: "problem-123", slug: "two-sum", success: true })
+    await expect(dao.delete("missing-problem")).resolves.toEqual({ id: "missing-problem", slug: "", success: false })
   })
 })

@@ -1,19 +1,35 @@
 import { InternalServerError } from "../../errors/index.js";
-import type { IProblemDAO, IUseCase } from "../../interfaces/index.js";
+import type { Problem } from "../../entities/index.js";
+import type { ICacheWithGenerations, IProblemDAO, IUseCase } from "../../interfaces/index.js";
 
 export default class DeleteProblem implements IUseCase<boolean> {
   constructor(
-    private problemDAO: IProblemDAO
+    private problemDAO: IProblemDAO,
+    private readonly problemCache: ICacheWithGenerations<Omit<Problem, 'approaches' | 'hints' | 'evaluation_criteria'>>
   ) { }
   async call(problemId: string): Promise<boolean> {
-    let success: boolean
+    let deletedProblem: Awaited<ReturnType<IProblemDAO['delete']>>
     try {
-      success = await this.problemDAO.delete(problemId)
+      deletedProblem = await this.problemDAO.delete(problemId)
     }
     catch (e) {
       throw new InternalServerError('Unable to delete the problem in the DB', e)
     }
 
-    return success
+    if (!deletedProblem.success) {
+      return false
+    }
+
+    try {
+      await this.problemCache.invalidateProblem({
+        id: deletedProblem.id,
+        oldSlug: deletedProblem.slug
+      })
+    }
+    catch {
+      console.log("Unable to invalidate cache keys pertaining to this deletion")
+    }
+
+    return true
   }
 }

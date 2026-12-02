@@ -1,0 +1,102 @@
+x-app: &app
+  image: algosense-backend:local
+  build:
+    context: .
+    target: runtime
+  env_file:
+    - .env.docker.local
+  environment: &app-environment
+    NODE_ENV: production
+    PGHOST: postgres
+    PGPORT: "5432"
+    PGUSER: ${PGUSER:-algosense}
+    PGPASSWORD: ${PGPASSWORD:-algosense-local}
+    PGDATABASE: ${PGDATABASE:-algosense}
+    REDIS_HOST: redis
+    REDIS_PORT: "6379"
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  init: true
+  restart: unless-stopped
+  stop_grace_period: 30s
+
+services:
+  api:
+    <<: *app
+    environment:
+      <<: *app-environment
+      API_PORT: "3001"
+      MCP_PORT: "3000"
+    ports:
+      - "${MCP_HOST_PORT:-3000}:3000"
+      - "${API_HOST_PORT:-3001}:3001"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:3001/livez').then((response) => { if (!response.ok) process.exit(1) }).catch(() => process.exit(1))
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  worker:
+    <<: *app
+    command: ["node", "dist/infrastructure/queue/bullmq/worker.js"]
+    environment:
+      <<: *app-environment
+      WORKER_HEALTH_PORT: "3002"
+    ports:
+      - "${WORKER_HEALTH_HOST_PORT:-3002}:3002"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:3002/livez').then((response) => { if (!response.ok) process.exit(1) }).catch(() => process.exit(1))
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  postgres:
+    image: postgres:18-bookworm
+    environment:
+      POSTGRES_USER: ${PGUSER:-algosense}
+      POSTGRES_PASSWORD: ${PGPASSWORD:-algosense-local}
+      POSTGRES_DB: ${PGDATABASE:-algosense}
+    ports:
+      - "${POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./src/infrastructure/data-access/init/1-schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "${REDIS_HOST_PORT:-6380}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:

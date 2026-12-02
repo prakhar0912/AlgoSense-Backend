@@ -4,7 +4,7 @@ import type { PoolClient, QueryResultRow } from 'pg'
 
 import { ShortSubmission, User, UserScores } from '../../entities/index.js'
 import type { IPaginated, IUserDAO } from '../../interfaces/index.js'
-import services from '../../config/services.js'
+import { weights } from '../../config/weights.js'
 
 type DbClient = Pick<PoolClient, "query">
 
@@ -301,9 +301,9 @@ function normalizeScores(value: unknown): UserScores {
   scores.edge_case_score = toFiniteNumber(raw.edge_case_score)
   scores.days_logged_in = toIsoStringArray(raw.days_logged_in)
   scores.total_score = raw.total_score === undefined || raw.total_score === null
-    ? (services.weights.totalScoreWeights.approach_score * scores.approaches_score) + scores.consistency_score +
-    (services.weights.totalScoreWeights.edge_case_score * scores.edge_case_score) +
-    (services.weights.totalScoreWeights.consistency_score * scores.consistency_score)
+    ? (weights.totalScoreWeights.approach_score * scores.approaches_score) + scores.consistency_score +
+    (weights.totalScoreWeights.edge_case_score * scores.edge_case_score) +
+    (weights.totalScoreWeights.consistency_score * scores.consistency_score)
     : toFiniteNumber(raw.total_score)
 
   return scores

@@ -1,8 +1,8 @@
 import cors from 'cors'
-import keys from "../../../../config/app.js"
+import appKeys from "../../../../config/keys.js"
 
 const corsProtection = cors({
-  origin: keys.auth0.frontend_origin, // Please don't do this in real-world apps
+  origin: appKeys.auth0.frontend_origin, // Please don't do this in real-world apps
   methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
   credentials: true,
   allowedHeaders: [

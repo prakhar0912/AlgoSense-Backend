@@ -10,7 +10,6 @@ import filterProblemsForUser from "./problem/filterProblemsForUser.js";
 import searchQueryValidator from "./problem/searchQuery.js";
 import searchFiltersForUserValidator from "./problem/searchFiltersForUser.js";
 
-import configValidator from "./config/keys.js"
 
 export const user = { updateUser, registerValidator, filterUsers }
 export const problem = {
@@ -21,8 +20,5 @@ export const problem = {
   modelResponseValidator,
   searchQueryValidator,
   searchFiltersForUserValidator,
-}
-export const config = {
-  configValidator
 }
 

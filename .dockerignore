@@ -18,6 +18,8 @@ load-test-reports/
 *.pem
 *.key
 *.crt
+env/.env.*
+.local/
 
 # Version control
 .git/

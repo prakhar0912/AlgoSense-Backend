@@ -1,4 +1,4 @@
-import keys from "../../../../config/app.js"
+import keys from "../../../../config/keys.js"
 import path from "node:path";
 import fs from "fs"
 

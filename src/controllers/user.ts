@@ -1,6 +1,6 @@
 import type { User } from "../entities/index.js";
 import { InternalServerError, ValidationError } from "../errors/index.js";
-import type { IRequest, IValidator, INotifier } from "../interfaces/index.js";
+import type { IRequest, IValidator, INotifier, IUserRateLimiter } from "../interfaces/index.js";
 
 import type {
   FindUserbyId,
@@ -37,7 +37,8 @@ export default class UserController {
     protected getUserSubmissionsByUserId: GetUserSubmissionsByUserId,
     // Validators
     protected profileDataValidator: IValidator<UserSettingsValues | null | undefined>,
-    protected mcpNotifier?: INotifier
+    protected mcpNotifier: INotifier,
+    private submissionRateLimiter: IUserRateLimiter<string>,
   ) { }
 
 
@@ -171,6 +172,9 @@ export default class UserController {
     if (this.mcpNotifier && request.mcpServerContext) {
       await this.mcpNotifier.notify(request.mcpServerContext, 2, 6, "🟢 Found your User Profile! Submitting your solution!")
     }
+
+    await this.submissionRateLimiter.consume(request.userId)
+
     const result = await this.submitSolution.call(request.userId, body.problem_id, body.userInput, request.mcpServerContext)
     if (!result.submission_id) {
       throw new InternalServerError("Didn't get good response from solution submitter")
@@ -178,23 +182,6 @@ export default class UserController {
     return {
       submission_id: result.submission_id
     }
-
-    // if (typeof result?.submission?.approach_score !== "number" || typeof result?.submission?.edge_case_score !== "number") {
-    //   throw new InternalServerError("Recieved malformed data from model response")
-    // }
-    //
-    // if (this.mcpNotifier && request.mcpServerContext) {
-    //   await this.mcpNotifier.notify(request.mcpServerContext, 5, 6, "🟢 Evaluvated your Solution! Getting your new Scores!")
-    // }
-    //
-    // if (this.mcpNotifier && request.mcpServerContext) {
-    //   await this.mcpNotifier.notify(request.mcpServerContext, 5, 6, "🟢 Got your fresh scores!")
-    // }
-    // return {
-    //   result: result.submission,
-    //   prevScores: result.prevScores,
-    //   newScores: result.newScores
-    // }
   }
   async updateConsistencyScores(request: IRequest) {
     if (!request.userId) {

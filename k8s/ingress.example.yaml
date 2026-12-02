@@ -1,0 +1,42 @@
+# OPTIONAL HTTPS ingress; requires an installed Ingress controller.
+# Replace ingressClassName/hostnames, configure DNS, and provision the TLS Secret
+# algosense-tls in this namespace with certificates for BOTH hostnames.
+# Match these hostnames to API_PUBLIC_URL/MCP_PUBLIC_URL in env/.env.application.
+# Controller-specific streaming/timeouts/forwarded-header settings are required
+# for MCP and Auth0. Preserve Host; supply trusted X-Forwarded-Proto; verify that
+# Express trust proxy=1 matches the actual proxy chain.
+# Route ALL paths on the MCP hostname to MCP, including OAuth discovery paths.
+# Before exposing MCP, fix the audience derivation described in application.example.yaml.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: algosense
+  namespace: algosense
+spec:
+  ingressClassName: your-ingress-class
+  tls:
+    - hosts:
+        - api.algosense.example
+        - mcp.algosense.example
+      secretName: algosense-tls
+  rules:
+    - host: api.algosense.example
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: algosense-api
+                port:
+                  name: http
+    - host: mcp.algosense.example
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: algosense-api
+                port:
+                  name: mcp

@@ -1,0 +1,19 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - redis-cache.yaml
+  - ../../src/infrastructure/cache
+
+configMapGenerator:
+  - name: algosense-cache-server-config
+    files:
+      - redis.conf
+  - name: algosense-cache-bootstrap
+    files:
+      - load-functions.sh
+
+# Changed server configuration, bootstrap, or Lua content updates the mounted
+# ConfigMap name in the Deployment, automatically replacing the cache pod.
+generatorOptions:
+  disableNameSuffixHash: false

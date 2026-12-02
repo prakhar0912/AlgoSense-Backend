@@ -15,23 +15,14 @@ const httpUrl = z.url({
   protocol: /^https?$/,
 })
 
-const configSchema = z.object({
+const appKeysSchema = z.object({
   api: z.object({
     port,
-  }),
-
-  worker: z.object({
-    healthPort: port.default(3002),
   }),
 
   mcp: z.object({
     publicUrl: httpUrl,
     resourceHost: requiredString,
-    port,
-  }),
-
-  redis: z.object({
-    host: requiredString,
     port,
   }),
 
@@ -69,15 +60,6 @@ const configSchema = z.object({
     "production",
   ]).default("development"),
 
-  open_router_key: requiredSecret,
-
-  database: z.object({
-    host: requiredString,
-    port,
-    user: requiredString,
-    password: requiredSecret,
-    dbName: requiredString,
-  }),
 
   auth0: z.object({
     base_url: httpUrl,
@@ -90,8 +72,12 @@ const configSchema = z.object({
     // CORS expects an origin, without a path or trailing slash.
     frontend_origin: httpUrl.transform(value => new URL(value).origin),
   }),
+  redis_cache_connection: z.object({
+    host: requiredString,
+    port,
+  })
 });
 
-export type KeysConfig = z.infer<typeof configSchema>
+export type AppKeys = z.infer<typeof appKeysSchema>
 
-export default new ZodValidator(configSchema)
+export const appKeysValidator = new ZodValidator(appKeysSchema)

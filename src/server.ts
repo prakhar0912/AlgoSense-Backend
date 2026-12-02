@@ -1,17 +1,17 @@
 import pool from './infrastructure/data-access/client.js'
-import services from './config/services.js'
+import services from './config/app-services.js'
 import api from './infrastructure/api/express/index.js'
-import config from './config/app.js'
+import appKeys from './config/keys.js'
 import restApiProbe from './infrastructure/health-probes/restApiProbe.js'
 import mcp from './infrastructure/mcp/index.js'
 import type { Server } from 'node:http'
 
-if (config.load_test_parameters.load_testing) {
+if (appKeys.load_test_parameters.load_testing) {
   console.log("Load Testing Mode")
 }
 
 
-const apiServer: Server = api.listen(config.api.port, (error?: Error) => {
+const apiServer: Server = api.listen(appKeys.api.port, (error?: Error) => {
   if (error) {
     console.error('Failed to start API server', error)
     void shutdown('API listen error', true)
@@ -19,18 +19,18 @@ const apiServer: Server = api.listen(config.api.port, (error?: Error) => {
   }
   restApiProbe.markStarted()
   restApiProbe.startMonitor()
-  console.log(`API listening on port ${config.api.port}`)
+  console.log(`API listening on port ${appKeys.api.port}`)
 })
 
 let mcpServer: Server | undefined
-if (!config.load_test_parameters.load_testing) {
-  mcpServer = mcp.listen(config.mcp.port, (error?: Error) => {
+if (!appKeys.load_test_parameters.load_testing) {
+  mcpServer = mcp.listen(appKeys.mcp.port, (error?: Error) => {
     if (error) {
       console.error('Failed to start MCP server', error)
       void shutdown('MCP listen error', true)
       return
     }
-    console.log(`MCP listening on port ${config.mcp.port}`)
+    console.log(`MCP listening on port ${appKeys.mcp.port}`)
   })
 }
 
@@ -81,6 +81,7 @@ async function shutdown(signal: string, failed = false): Promise<void> {
     const dependencyResults = await Promise.allSettled([
       pool.end(),
       services.queue.evaluationQueue.close(),
+      services.rateLimiters.createSubmission.close()
     ]);
 
     for (const result of dependencyResults) {

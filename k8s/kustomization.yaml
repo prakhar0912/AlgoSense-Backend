@@ -1,0 +1,46 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: algosense
+
+# This base includes a dedicated cache Redis. PostgreSQL and the queue Redis are
+# separately provisioned; optional dependencies/ingress are applied separately.
+# API/worker images are supplied by an ignored deployment-time patch (README.md).
+resources:
+  - namespace.yaml
+  - application.example.yaml
+  - cache
+
+patches:
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: algosense-(api|worker)
+    path: .local/images.patch.yaml
+
+configMapGenerator:
+  - name: algosense-database-config
+    envs:
+      - env/.env.database
+  - name: algosense-application-config
+    envs:
+      - env/.env.application
+  - name: algosense-worker-config
+    envs:
+      - env/.env.worker
+
+secretGenerator:
+  - name: algosense-database-secrets
+    envs:
+      - env/.env.database.secrets
+  - name: algosense-application-secrets
+    envs:
+      - env/.env.application.secrets
+  - name: algosense-worker-secrets
+    envs:
+      - env/.env.worker.secrets
+
+# Stable names also support the separately applied dependency manifests.
+# Restart the application/worker Deployments after changing environment inputs.
+generatorOptions:
+  disableNameSuffixHash: true

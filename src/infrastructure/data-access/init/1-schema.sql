@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS public.problems
 (
     id uuid NOT NULL DEFAULT uuidv7(),
     title character varying(1000) COLLATE pg_catalog."default" NOT NULL,
-    description character varying(3000) COLLATE pg_catalog."default" NOT NULL,
+    description character varying(5000) COLLATE pg_catalog."default" NOT NULL,
     difficulty difficulty_enum NOT NULL,
     approaches jsonb[] NOT NULL,
     evaluation_criteria character varying(1000)[] COLLATE pg_catalog."default" NOT NULL,

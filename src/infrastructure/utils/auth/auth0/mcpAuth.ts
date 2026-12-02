@@ -5,7 +5,7 @@ import {
   OAuthErrorCode,
 } from '@modelcontextprotocol/server'
 import type { AuthInfo } from '@modelcontextprotocol/server'
-import keys from '../../../../config/app.js'
+import keys from '../../../../config/keys.js'
 
 const issuer = new URL(keys.auth0.issuer_base_url)
 const audience = `http://${keys.mcp.resourceHost}:${keys.mcp.port}/mcp`

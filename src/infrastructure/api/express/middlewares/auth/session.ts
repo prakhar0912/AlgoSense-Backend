@@ -3,7 +3,7 @@ import { decode } from "jsonwebtoken";
 import { UnauthorizedError } from "../../../../../errors/index.js";
 import processLogin from "./postLogin.js";
 import type { Request, Response } from "express"
-import keys from "../../../../../config/app.js"
+import keys from "../../../../../config/keys.js"
 
 const auth0Session = auth({
   authRequired: false,

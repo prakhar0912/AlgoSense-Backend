@@ -1,0 +1,12 @@
+# Package the canonical Lua source without copying it into the deployment folder.
+# A separate base keeps Kustomize's default file-loading restrictions enabled.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+configMapGenerator:
+  - name: algosense-cache-functions
+    files:
+      - adaptiveCache.lua
+
+generatorOptions:
+  disableNameSuffixHash: false

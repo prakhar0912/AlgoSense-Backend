@@ -18,8 +18,8 @@ export interface FilterProblemPayload {
 export interface IProblemDAO {
   checkExistanceById(problemId: string): Promise<Boolean | null>
   create(problemData: Partial<Problem>): Promise<Problem>
-  update(problemId: string, payload: Partial<Problem>): Promise<Problem>
-  delete(problemId: string): Promise<boolean>
+  update(problemId: string, payload: Partial<Problem>): Promise<{ problem: Problem, oldSlug: string }>
+  delete(problemId: string): Promise<{ id: string, slug: string, success: boolean }> // Soft-delete an active problem using the current ISO timestamp and return its id/slug with success=true. If no active row matches, return the requested id, an empty slug, and success=false.
   findById(problemId: string): Promise<Problem | null>
   findByIdForSubmission(problemId: string): Promise<Problem | null>
   findByIdForUsers(problemId: string): Promise<Omit<Problem, 'hints' | 'evaluation_criteria' | 'approaches'> | null> // Find and return the problem without the "approaches", "hints", and "evaluation_criteria" fields, using the problemId which is the "id" column in the "problems" table. Make sure to not query the following columns "approaches", "hints", "evaluation_criteria"
@@ -29,4 +29,5 @@ export interface IProblemDAO {
   findByName(name: string): Promise<Problem | null>
   findBySlug(problemSlug: string): Promise<Problem | null> // Find and return the problem without the "approaches", "hints", and "evaluation_criteria" fields, using the problemSlug which is the "slug" column in the "problems" table. Make sure to not query the following columns "approaches", "hints", "evaluation_criteria"
   findBySlugForUsers(problemSlug: string): Promise<Omit<Problem, 'hints' | 'evaluation_criteria' | 'approaches'> | null> // Find and return the problem without the "approaches", "hints", and "evaluation_criteria" fields, using the problemSlug which is the "slug" column in the "problems" table. Make sure to not query the following columns "approaches", "hints", "evaluation_criteria"
+  findSlugById(problemId: string): Promise<string | null> // Find the problem in the "problems" table using the "problemId" argument and return it's "slug" field, if problem not found then return null
 }

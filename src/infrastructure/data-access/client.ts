@@ -1,15 +1,15 @@
 import pg, { type PoolClient } from "pg"
 const { Pool } = pg
-import keys from "../../config/app.js"
+import databaseKeys from "../../config/database-keys.js"
 import InternalServerError from "../../errors/internalServerError.js"
 
 
 const config = {
-  user: keys.database.user,
-  password: keys.database.password,
-  host: keys.database.host,
-  database: keys.database.dbName,
-  port: keys.database.port,
+  user: databaseKeys.database.user,
+  password: databaseKeys.database.password,
+  host: databaseKeys.database.host,
+  database: databaseKeys.database.dbName,
+  port: databaseKeys.database.port,
   connectionTimeoutMillis: 2_000,
   idleTimeoutMillis: 30_000,
   max: 10

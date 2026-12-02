@@ -1,5 +1,5 @@
 import { ManagementClient } from "auth0";
-import keys from "../../../../config/app.js"
+import keys from "../../../../config/keys.js"
 
 
 const management = new ManagementClient({

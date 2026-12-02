@@ -1,6 +1,6 @@
 import type { Problem } from '../../../entities/index.js';
 import type { ModelResponse } from '../../../interfaces/index.js';
-import keys from "../../../config/app.js"
+import workerKeys from "../../../config/worker-keys.js"
 import { OpenRouterRateLimitError, OpenRouterError } from '../../../errors/index.js';
 
 
@@ -47,7 +47,7 @@ async function requestOpenRouter(body: unknown, signal?: AbortSignal): Promise<O
       {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${keys.open_router_key}`,
+          Authorization: `Bearer ${workerKeys.open_router_key}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(body),
@@ -310,7 +310,7 @@ export default async (problem: Problem, userInput: string, signal?: AbortSignal)
 
   console.log(systemPrompt)
 
-  if (keys.load_test_parameters.load_testing) {
+  if (workerKeys.load_testing_mode) {
     console.log("in test")
     return {
       user_explanation_identified_apporach: 'Removal Simulation by Character',
