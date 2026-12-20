@@ -205,12 +205,3 @@ Average of all these scores is the users edge cases score.
 	b.streak_score = log(1 + current_streak) / log(31)
 	c. recency_score = e^(-days_since_last_active / 14)
 
-
-
-
-Nvidia NIM keys
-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
-
-
-
-

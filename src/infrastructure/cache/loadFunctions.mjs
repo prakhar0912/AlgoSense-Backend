@@ -41,7 +41,7 @@ async function main() {
     await redis.connect();
     // Only this versioned library is replaced; data and other libraries stay.
     const library = await redis.call('FUNCTION', 'LOAD', 'REPLACE', source);
-    if (library !== 'adaptive_cache_v4') throw new Error('Unexpected Redis library response');
+    if (library !== 'adaptive_cache_v7') throw new Error('Unexpected Redis library response');
     console.log(`Loaded Redis function library: ${library}`);
   } finally {
     try {

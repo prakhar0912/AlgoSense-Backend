@@ -1,6 +1,6 @@
 import type { Approach, Problem } from "../../entities/index.js";
 import { ValidationError, InternalServerError } from "../../errors/index.js";
-import type { ICacheWithGenerations, IProblemDAO, IUseCase, IValidator } from "../../interfaces/index.js";
+import type { IProblemCAO, IProblemDAO, IUseCase, IValidator } from "../../interfaces/index.js";
 
 
 type OptionalWithUndefined<T> = {
@@ -18,7 +18,7 @@ export default class UpdateProblem implements IUseCase<Problem> {
   constructor(
     private problemDAO: IProblemDAO,
     private updateProblemValidator: IValidator<OptionalWithUndefined<UpdateProblemPayload>>,
-    private readonly problemCache: ICacheWithGenerations<Omit<Problem, 'approaches' | 'hints' | 'evaluation_criteria'>>
+    private readonly problemCAO: IProblemCAO
   ) { }
   async call(problemId: string, payload: UpdateProblemPayload): Promise<Problem> {
     let validatedProblem
@@ -47,15 +47,14 @@ export default class UpdateProblem implements IUseCase<Problem> {
     }
 
     try {
-      await this.problemCache.invalidateProblem({
-        id: updatedProblem.problem.id,
-        oldSlug: updatedProblem.oldSlug,
-        newSlug: updatedProblem.problem.slug
-      })
+      await this.problemCAO.invalidateProblem(
+        updatedProblem.problem.id,
+        updatedProblem.oldSlug,
+        updatedProblem.problem.slug
+      )
     }
     catch {
       console.log("Unable to invalidate cache keys pertaining to this update")
-
     }
 
     return updatedProblem.problem

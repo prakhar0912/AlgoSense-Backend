@@ -1,4 +1,5 @@
 export interface ICache<T> {
+  namespace: string
   get(key: string): Promise<T | undefined>
   put(key: string, value: T): Promise<void>
   delete(key: string): Promise<boolean>
@@ -7,7 +8,7 @@ export interface ICache<T> {
   resetStats(): Promise<void>
 }
 
-export type CacheGenerationScope = 'key' | 'search' | 'list';
+export type CacheInvalidationMode = 'key' | 'cache';
 
 export interface CacheRead<V> {
   value: V | undefined;
@@ -15,14 +16,18 @@ export interface CacheRead<V> {
   token: string;
 }
 
-export interface ProblemCacheInvalidation {
-  id: string;
-  oldSlug?: string;
-  newSlug?: string;
+export interface RedisCacheInvalidation {
+  namespace: string;
+  /** Defaults to the calling cache's generationName. */
+  generationName?: string;
+  keys?: readonly string[];
+  /** Rotate the cache epoch, invalidating every key without a scan. */
+  all?: boolean;
 }
 
 export interface ICacheWithGenerations<V> extends ICache<V> {
-  getWithToken(key: string, scope?: CacheGenerationScope): Promise<CacheRead<V>>
-  putIfToken(key: string, value: V, expectedToken: string, scope: CacheGenerationScope): Promise<boolean>
-  invalidateProblem(problem: ProblemCacheInvalidation): Promise<void>
+  generationName: string
+  getWithToken(key: string): Promise<CacheRead<V>>
+  putIfToken(key: string, value: V, expectedToken: string): Promise<boolean>
+  invalidateMany(targets: RedisCacheInvalidation[]): Promise<void>
 }

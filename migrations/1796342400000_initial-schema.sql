@@ -1,3 +1,7 @@
+-- Up Migration
+-- PostgreSQL 18+ is required for uuidv7(). No down section: this baseline
+-- cannot be rolled back without deleting application tables and their data.
+
 CREATE TYPE public.difficulty_enum AS ENUM
     ('easy', 'medium', 'hard', 'expert');
 

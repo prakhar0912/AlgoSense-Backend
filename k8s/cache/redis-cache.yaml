@@ -59,7 +59,7 @@ spec:
               command:
                 - sh
                 - -ec
-                - redis-cli --raw FUNCTION LIST LIBRARYNAME adaptive_cache_v4 | grep -Fxq adaptive_cache_v4_execute
+                - redis-cli --raw FUNCTION LIST LIBRARYNAME adaptive_cache_v7 | grep -Fxq adaptive_cache_v7_execute
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 30
@@ -68,7 +68,7 @@ spec:
               command:
                 - sh
                 - -ec
-                - redis-cli --raw FUNCTION LIST LIBRARYNAME adaptive_cache_v4 | grep -Fxq adaptive_cache_v4_execute
+                - redis-cli --raw FUNCTION LIST LIBRARYNAME adaptive_cache_v7 | grep -Fxq adaptive_cache_v7_execute
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 3

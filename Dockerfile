@@ -33,6 +33,7 @@ COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/dist-mcp-resources ./dist-mcp-resources
 
 COPY --chown=node:node package.json package-lock.json ./
+COPY --chown=node:node migrations ./migrations
 
 USER node
 

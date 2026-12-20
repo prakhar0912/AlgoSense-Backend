@@ -1,30 +1,35 @@
 import type { Problem } from "../../entities/index.js";
 import { ValidationError, InternalServerError, NotFoundError } from "../../errors/index.js";
-import type { IProblemDAO, IUseCase, ICacheWithGenerations } from "../../interfaces/index.js";
+import type { IProblemDAO, IUseCase, IProblemCAO } from "../../interfaces/index.js";
 
 
 
 export default class GetProblemByIdForUser implements IUseCase<Omit<Problem, 'approaches' | 'hints' | 'evaluation_criteria'>> {
   constructor(
     private problemDAO: IProblemDAO,
-    private readonly problemCache: ICacheWithGenerations<Omit<Problem, 'approaches' | 'hints' | 'evaluation_criteria'>>
+    private readonly problemCAO: IProblemCAO
   ) { }
   async call(problemId: string): Promise<Omit<Problem, 'approaches' | 'hints' | 'evaluation_criteria'>> {
     if (typeof problemId !== "string") {
       throw new ValidationError('Problem ID must be a valid string')
     }
-    let problem: Omit<Problem, 'approaches' | 'hints' | 'evaluation_criteria'> | null | undefined
-    const cacheKey = `id:${problemId}`
-    let fillToken: string | undefined;
 
+    let problem: Omit<Problem, 'approaches' | 'hints' | 'evaluation_criteria'> | null | undefined
+    let fillToken: string | undefined;
+    let cacheHit = undefined, dbStart = undefined, dbEnd = undefined;
+    const start = performance.now()
     try {
-      const cached = await this.problemCache.getWithToken(cacheKey, 'key')
+      const cached = await this.problemCAO.getProblem(problemId, 'id')
       if (cached.value !== undefined) {
+        cacheHit = performance.now()
+        console.log("Cache Hit: ", cacheHit - start)
         return cached.value
       }
       fillToken = cached.token
     }
     catch { }
+
+    dbStart = performance.now()
 
     try {
       problem = await this.problemDAO.findByIdForUsers(problemId)
@@ -36,14 +41,19 @@ export default class GetProblemByIdForUser implements IUseCase<Omit<Problem, 'ap
       throw new NotFoundError('Problem not found in DB')
     }
 
+    dbEnd = performance.now()
+
     if (fillToken !== undefined) {
       try {
-        await this.problemCache.putIfToken(cacheKey, problem, fillToken, 'key')
+        await this.problemCAO.putProblem(problemId, 'id', problem, fillToken)
       }
       catch (e) {
-        console.error(`Failed to put ${cacheKey} into the cache`)
+        console.error(`Failed to put Problem with id: ${problem.id} into the cache`)
       }
     }
+
+    console.log("Cache Miss Time: ", dbStart - start)
+    console.log("DB Fetch Time: ", dbEnd - dbStart)
 
 
     return problem

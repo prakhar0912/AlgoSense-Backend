@@ -11,7 +11,10 @@
     "start": "node dist/server.js",
     "build-mcp-resources": "node build-scripts/build-mcp-resources.mjs",
     "dev-worker": "tsx watch src/infrastructure/queue/bullmq/worker.ts",
-    "start-worker": "node dist/infrastructure/queue/bullmq/worker.js"
+    "start-worker": "node dist/infrastructure/queue/bullmq/worker.js",
+    "migrate:up": "node-pg-migrate up --migrations-dir migrations --schema public",
+    "migrate:down": "node-pg-migrate down --migrations-dir migrations --schema public",
+    "migrate:create": "node-pg-migrate create --migrations-dir migrations --migration-file-language sql"
   },
   "keywords": [],
   "author": "",
@@ -57,6 +60,7 @@
     "jsonwebtoken": "^9.0.3",
     "method-override": "^3.0.0",
     "morgan": "^1.11.0",
+    "node-pg-migrate": "^9.0.1",
     "openai": "^6.48.0",
     "pg": "^8.22.0",
     "rate-limiter-flexible": "^11.6.1",

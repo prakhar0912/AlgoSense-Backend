@@ -300,7 +300,7 @@ export const worker = new Worker(
     },
     concurrency: 5,
     limiter: {
-      max: 10,
+      max: 5,
       duration: 60_000,
     },
     maxStartedAttempts: 20

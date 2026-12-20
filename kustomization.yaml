@@ -1,0 +1,58 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: algosense
+
+# Infrastructure/configuration stage: apply from the repository root before
+# running migrations. API/worker workloads are added by k8s/kustomization.yaml.
+resources:
+  - k8s/namespace.yaml
+  - k8s/cache/redis-cache.yaml
+
+configMapGenerator:
+  - name: algosense-database-config
+    envs:
+      - env/.env.database
+    options:
+      disableNameSuffixHash: true
+  - name: algosense-application-config
+    envs:
+      - env/.env.application
+    options:
+      disableNameSuffixHash: true
+  - name: algosense-worker-config
+    envs:
+      - env/.env.worker
+    options:
+      disableNameSuffixHash: true
+  - name: algosense-cache-server-config
+    files:
+      - redis.conf=k8s/cache/redis.conf
+  - name: algosense-cache-bootstrap
+    files:
+      - load-functions.sh=k8s/cache/load-functions.sh
+  - name: algosense-cache-functions
+    files:
+      - adaptiveCache.lua=src/infrastructure/cache/adaptiveCache.lua
+
+secretGenerator:
+  - name: algosense-database-secrets
+    envs:
+      - env/.env.database.secrets
+    options:
+      disableNameSuffixHash: true
+  - name: algosense-application-secrets
+    envs:
+      - env/.env.application.secrets
+    options:
+      disableNameSuffixHash: true
+  - name: algosense-worker-secrets
+    envs:
+      - env/.env.worker.secrets
+    options:
+      disableNameSuffixHash: true
+
+# Cache ConfigMaps retain content hashes and trigger cache pod replacement when
+# changed. Only environment resources opt out, keeping names used by the
+# standalone dependency manifests and migration Job stable.
+generatorOptions:
+  disableNameSuffixHash: false

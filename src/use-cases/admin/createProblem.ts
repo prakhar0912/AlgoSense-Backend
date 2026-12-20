@@ -1,12 +1,12 @@
 import type { Problem } from "../../entities/index.js";
 import { ValidationError, InternalServerError } from "../../errors/index.js";
-import type { ICacheWithGenerations, IValidator, IProblemDAO, IUseCase, IValidatorResult } from "../../interfaces/index.js";
+import type { IProblemCAO, IValidator, IProblemDAO, IUseCase, IValidatorResult } from "../../interfaces/index.js";
 
 export default class CreateProblem implements IUseCase<Problem> {
   constructor(
     private problemDAO: IProblemDAO,
     private problemValidator: IValidator<Omit<Problem, 'id' | 'deleted_at'>>,
-    private readonly problemCache: ICacheWithGenerations<Omit<Problem, 'approaches' | 'hints' | 'evaluation_criteria'>>
+    private readonly problemCAO: IProblemCAO
   ) { }
   async call(payload: Omit<Problem, 'id' | 'deleted_at'>): Promise<Problem> {
     let validatedProblem: IValidatorResult<Omit<Problem, 'id' | 'deleted_at'>>
@@ -29,10 +29,7 @@ export default class CreateProblem implements IUseCase<Problem> {
     }
 
     try {
-      await this.problemCache.invalidateProblem({
-        id: problem.id,
-        newSlug: problem.slug,
-      })
+      await this.problemCAO.invalidateSearchAndList()
     }
     catch {
       console.error("Failed to change generations for search and list cache keys")

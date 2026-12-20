@@ -4,4 +4,7 @@ dist
 dist-mcp-resources
 .env.*
 env/.env.*
-# .local/
+.local/
+
+!.env.example
+!.env.*.example

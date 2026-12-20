@@ -85,6 +85,13 @@ Install or provision:
 
 ## Getting started
 
+Docker Compose and Kubernetes both read the six configuration and secret files
+in [`env/`](env/) at the repository root. Copy each missing file from its
+`.example` template and fill in the values. See the [environment file mapping](k8s/README.md#environment-placeholders).
+Neither deployment needs a root `.env` or `.env.docker.local` file.
+
+The following steps run the application directly with Node.js.
+
 ### 1. Install dependencies
 
 ```bash
@@ -93,16 +100,19 @@ npm install
 
 ### 2. Create the database
 
-Create a dedicated PostgreSQL database, then apply the schema:
+Create a dedicated PostgreSQL 18+ database and configure its `PGHOST`, `PGPORT`,
+`PGUSER`, `PGPASSWORD`, and `PGDATABASE` settings in `.env` as shown below. Then
+apply pending migrations from the project root:
 
 ```bash
-psql -d algosense -f src/infrastructure/data-access/init/1-schema.sql
-psql -d algosense -f src/infrastructure/data-access/init/2-problem-search.sql
+npm run migrate:up
 ```
 
 The schema creates the `users`, `problems`, and `submissions` tables, along with their enum types, foreign keys, and indexes.
 
-The second script enables `pg_trgm` and adds partial title/slug indexes for `ProblemDAO.searchForUser`. Apply only the second script to an existing database. Search uses the database's `pg_trgm.word_similarity_threshold` (default `0.6`); callers must validate search input and pagination. Blank searches return no rows, and topic filters use the same exact-array matching as `listForUser`.
+The second migration enables `pg_trgm` and adds partial title/slug indexes for `ProblemDAO.searchForUser`. Existing databases initialized using the old SQL scripts must first follow [baseline adoption](documentation/database-migrations.md#existing-databases). Migration files live in root-level `migrations/` and are packaged in the Docker image. See [database migrations](documentation/database-migrations.md) for authoring, local/Compose usage, and Kubernetes release instructions.
+
+Search uses the database's `pg_trgm.word_similarity_threshold` (default `0.6`); callers must validate search input and pagination. Blank searches return no rows, and topic filters use the same exact-array matching as `listForUser`.
 
 ### 3. Configure the environment
 

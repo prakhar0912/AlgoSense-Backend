@@ -1,7 +1,7 @@
 import { Redis } from "ioredis"
 import appKeys from "../../config/keys.js"
 
-export const redis = new Redis(
+export const redisCacheConnection = new Redis(
   appKeys.redis_cache_connection.port,
   appKeys.redis_cache_connection.host,
   {
@@ -12,6 +12,17 @@ export const redis = new Redis(
   }
 )
 
-redis.on('error', () => {
+redisCacheConnection.on('error', () => {
   console.error("Cache Redis connection Failed")
 })
+
+
+export async function closeRedisCacheConnection(): Promise<void> {
+  try {
+    if (redisCacheConnection.status === "ready") {
+      await redisCacheConnection.quit();
+    }
+  } finally {
+    redisCacheConnection.disconnect();
+  }
+}

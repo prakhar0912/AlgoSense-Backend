@@ -2,18 +2,17 @@
 # This is NOT a replicated or highly available database installation.
 # Do not increase these StatefulSet replica counts to configure replication.
 # Requires a default StorageClass and the namespace/shared configuration generated
-# by kustomization.yaml: algosense-database-config and algosense-database-secrets.
+# by the repository-root kustomization.yaml: algosense-database-config and
+# algosense-database-secrets.
 # PostgreSQL/Redis images are retained here; application images are supplied by
 # the deployment-time patch described in README.md.
 # PostgreSQL/Redis are internal only; no external load balancer is created.
 # This Redis is for BullMQ/rate limiting (REDIS_HOST=redis). The separate cache
-# Redis (CACHE_REDIS_HOST=redis-cache) is included by kustomization.yaml.
+# Redis (CACHE_REDIS_HOST=redis-cache) is included by the root Kustomization.
 #
-# Before applying, generate the SQL ConfigMap from the existing source files:
-# kubectl -n algosense create configmap algosense-db-init --from-file=001-schema.sql=src/infrastructure/data-access/init/1-schema.sql --from-file=002-problem-search.sql=src/infrastructure/data-access/init/2-problem-search.sql
-#
-# Initialization scripts execute only for an empty PostgreSQL data directory.
-# Updating this ConfigMap does not migrate an existing database.
+# PostgreSQL creates only the database/user. Run jobs/migrate.yaml after it is
+# ready, before deploying the API/worker. Existing PVCs and data are preserved;
+# databases initialized by the old SQL mounts need baseline adoption first.
 apiVersion: v1
 kind: Service
 metadata:
@@ -92,13 +91,6 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/postgresql
-            - name: init-sql
-              mountPath: /docker-entrypoint-initdb.d
-              readOnly: true
-      volumes:
-        - name: init-sql
-          configMap:
-            name: algosense-db-init
   volumeClaimTemplates:
     - metadata:
         name: data

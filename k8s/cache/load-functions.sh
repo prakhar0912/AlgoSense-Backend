@@ -19,7 +19,7 @@ done
 # -e makes Redis errors fail the hook. Kubernetes restarts the container after
 # hook failure; startup/readiness also require the registered function to exist.
 library="$(timeout 10 redis-cli -e --raw -h 127.0.0.1 -p "$redis_port" -x FUNCTION LOAD REPLACE < "$functions_file")"
-if [ "$library" != "adaptive_cache_v4" ]; then
+if [ "$library" != "adaptive_cache_v7" ]; then
   echo "Unexpected cache function library" >&2
   exit 1
 fi

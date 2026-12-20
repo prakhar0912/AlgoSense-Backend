@@ -15,9 +15,11 @@ import { evaluationQueue } from '../infrastructure/queue/bullmq/evaluationQueue.
 import { submissionRateLimiter } from '../infrastructure/rate-limiting/rate-limiter-flexible/submissionRateLimiter.js'
 import mcpNotifier from '../infrastructure/utils/notifier/mcpNotifier.js'
 
-import { problemCache, searchCache, listCache } from '../infrastructure/cache/appCaches.js'
+import ProblemCAO from '../infrastructure/cache/caos/problemCAO.js'
+import { redisCacheConnection } from '../infrastructure/cache/redisConnection.js'
 
 
+const problemCAO = new ProblemCAO(redisCacheConnection, 'algosense:problems:generation')
 const userDAO = new UserDAO()
 const problemDAO = new ProblemDAO()
 const submissionDAO = new SubmissionDAO()
@@ -40,15 +42,15 @@ const userController = new UserController(
 
 const problemController = new ProblemController(
   new adminUseCases.ListProblemsForAdmin(problemDAO),
-  new userUseCases.ListProblemsForUser(problemDAO, listCache),
-  new userUseCases.GetProblemByIdForUser(problemDAO, problemCache),
+  new userUseCases.ListProblemsForUser(problemDAO, problemCAO),
+  new userUseCases.GetProblemByIdForUser(problemDAO, problemCAO),
   new adminUseCases.GetProblemByIdForAdmin(problemDAO),
-  new userUseCases.GetProblemBySlugForUser(problemDAO, problemCache),
+  new userUseCases.GetProblemBySlugForUser(problemDAO, problemCAO),
   new adminUseCases.GetProblemBySlugForAdmin(problemDAO),
-  new adminUseCases.CreateProblem(problemDAO, validators.problem.problemValidator, problemCache),
-  new adminUseCases.DeleteProblem(problemDAO, problemCache),
-  new adminUseCases.UpdateProblem(problemDAO, validators.problem.updateProblemValidatorForAdmin, problemCache),
-  new userUseCases.SearchProblemsForUser(problemDAO, searchCache),
+  new adminUseCases.CreateProblem(problemDAO, validators.problem.problemValidator, problemCAO),
+  new adminUseCases.DeleteProblem(problemDAO, problemCAO),
+  new adminUseCases.UpdateProblem(problemDAO, validators.problem.updateProblemValidatorForAdmin, problemCAO),
+  new userUseCases.SearchProblemsForUser(problemDAO, problemCAO),
 
   validators.problem.problemValidator,
   validators.problem.updateProblemValidatorForAdmin,

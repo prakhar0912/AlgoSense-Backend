@@ -5,6 +5,7 @@ import appKeys from './config/keys.js'
 import restApiProbe from './infrastructure/health-probes/restApiProbe.js'
 import mcp from './infrastructure/mcp/index.js'
 import type { Server } from 'node:http'
+import { closeRedisCacheConnection } from './infrastructure/cache/redisConnection.js'
 
 if (appKeys.load_test_parameters.load_testing) {
   console.log("Load Testing Mode")
@@ -81,7 +82,8 @@ async function shutdown(signal: string, failed = false): Promise<void> {
     const dependencyResults = await Promise.allSettled([
       pool.end(),
       services.queue.evaluationQueue.close(),
-      services.rateLimiters.createSubmission.close()
+      services.rateLimiters.createSubmission.close(),
+      closeRedisCacheConnection()
     ]);
 
     for (const result of dependencyResults) {

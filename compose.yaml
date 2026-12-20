@@ -1,35 +1,78 @@
-x-app: &app
+# Copy the six env/.env.*.example files to their unsuffixed names and
+# supply local credentials. Raw env files preserve literal values as in Kustomize.
+x-database-config: &database-config
+  path: ./env/.env.database
+  format: raw
+x-database-secrets: &database-secrets
+  path: ./env/.env.database.secrets
+  format: raw
+
+# Keep Compose traffic, including migrations, on the bundled services.
+x-postgres-endpoint: &postgres-endpoint
+  PGHOST: postgres
+  PGPORT: "5432"
+
+x-backend: &backend
   image: algosense-backend:local
   build:
     context: .
     target: runtime
-  env_file:
-    - .env.docker.local
-  environment: &app-environment
-    NODE_ENV: production
-    PGHOST: postgres
-    PGPORT: "5432"
-    PGUSER: ${PGUSER:-algosense}
-    PGPASSWORD: ${PGPASSWORD:-algosense-local}
-    PGDATABASE: ${PGDATABASE:-algosense}
-    REDIS_HOST: redis
-    REDIS_PORT: "6379"
+  cpus: 1
+  mem_limit: 512m
+
+x-app-environment: &app-environment
+  <<: *postgres-endpoint
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+
+x-app: &app
+  <<: *backend
   depends_on:
+    migrate:
+      condition: service_completed_successfully
     postgres:
       condition: service_healthy
     redis:
       condition: service_healthy
   init: true
   restart: unless-stopped
-  stop_grace_period: 30s
 
 services:
+  # One-shot migrations use only database configuration and run before API/worker.
+  migrate:
+    <<: *backend
+    env_file:
+      - *database-config
+      - *database-secrets
+    command: ["npm", "run", "migrate:up"]
+    environment:
+      <<: *postgres-endpoint
+      NODE_ENV: production
+      PGCONNECT_TIMEOUT: "10"
+    stop_grace_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   api:
     <<: *app
+    env_file:
+      - *database-config
+      - *database-secrets
+      - path: ./env/.env.application
+        format: raw
+      - path: ./env/.env.application.secrets
+        format: raw
     environment:
       <<: *app-environment
       API_PORT: "3001"
       MCP_PORT: "3000"
+      CACHE_REDIS_HOST: redis-cache
+      CACHE_REDIS_PORT: "6379"
+    # The API falls back to PostgreSQL while the cache is unavailable.
+    networks: [default, cache]
+    stop_grace_period: 90s
     ports:
       - "${MCP_HOST_PORT:-3000}:3000"
       - "${API_HOST_PORT:-3001}:3001"
@@ -46,7 +89,16 @@ services:
 
   worker:
     <<: *app
+    env_file:
+      - *database-config
+      - *database-secrets
+      - path: ./env/.env.worker
+        format: raw
+      - path: ./env/.env.worker.secrets
+        format: raw
     command: ["node", "dist/infrastructure/queue/bullmq/worker.js"]
+    mem_limit: 1g
+    stop_grace_period: 120s
     environment:
       <<: *app-environment
       WORKER_HEALTH_PORT: "3002"
@@ -65,17 +117,28 @@ services:
 
   postgres:
     image: postgres:18-bookworm
-    environment:
-      POSTGRES_USER: ${PGUSER:-algosense}
-      POSTGRES_PASSWORD: ${PGPASSWORD:-algosense-local}
-      POSTGRES_DB: ${PGDATABASE:-algosense}
+    env_file:
+      - *database-config
+      - *database-secrets
+    # Map the shared PG* variables inside the container, after env_file is read.
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        export POSTGRES_USER="$${PGUSER:?PGUSER is required}"
+        export POSTGRES_PASSWORD="$${PGPASSWORD:?PGPASSWORD is required}"
+        export POSTGRES_DB="$${PGDATABASE:?PGDATABASE is required}"
+        unset PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE
+        exec docker-entrypoint.sh postgres
+    cpus: 1
+    mem_limit: 1g
+    stop_grace_period: 60s
     ports:
       - "${POSTGRES_HOST_PORT:-5433}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
-      - ./src/infrastructure/data-access/init/1-schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -p 5432 -U "$${PGUSER}" -d "$${PGDATABASE}"']
       interval: 5s
       timeout: 5s
       retries: 10
@@ -84,7 +147,10 @@ services:
 
   redis:
     image: redis:8-alpine
-    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory-policy", "noeviction"]
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    cpus: 1
+    mem_limit: 512m
+    stop_grace_period: 60s
     ports:
       - "${REDIS_HOST_PORT:-6380}:6379"
     volumes:
@@ -96,6 +162,39 @@ services:
       retries: 10
       start_period: 5s
     restart: unless-stopped
+
+  redis-cache:
+    image: redis:8-alpine
+    user: redis
+    networks: [cache]
+    # Reload the library on every cold start. Redis runs as PID 1 so a failed
+    # bootstrap can stop it and let the restart policy retry.
+    command:
+      - sh
+      - -ec
+      - |
+        (sh /cache-bootstrap/load-functions.sh || kill -TERM 1) &
+        exec redis-server /etc/redis/redis.conf
+    volumes:
+      - ./k8s/cache/redis.conf:/etc/redis/redis.conf:ro
+      - ./k8s/cache/load-functions.sh:/cache-bootstrap/load-functions.sh:ro
+      - ./src/infrastructure/cache/adaptiveCache.lua:/cache-functions/adaptiveCache.lua:ro
+    tmpfs:
+      - /data:size=16m
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --raw FUNCTION LIST LIBRARYNAME adaptive_cache_v7 | grep -Fxq adaptive_cache_v7_execute"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+    cpus: 1
+    mem_limit: 512m
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+networks:
+  cache:
+    internal: true
 
 volumes:
   postgres-data:
