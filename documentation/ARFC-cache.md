@@ -472,7 +472,7 @@ sequenceDiagram
     R->>DB: Read K
     DB-->>R: Old value v0
     W->>DB: Update K and commit v1
-    W->>C: Invalidate K; advance token to t1
+    W->>C: Invalidate K and advance token to t1
     C-->>W: Invalidation complete
     R->>C: putIfToken(K, v0, t0)
     C-->>R: Rejected because t0 differs from t1
