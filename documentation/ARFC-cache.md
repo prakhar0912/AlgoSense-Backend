@@ -7,9 +7,6 @@ adapt the partition targets and recover a frequency discounted by inactivity.
 
 This document describes the policy implemented by the current
 [`adaptive_cache_v7` Redis Functions](../src/infrastructure/cache/adaptiveCache.lua).
-ARFC is the descriptive name used for this implementation. The diagrams use
-Mermaid; examples describe cache policy independently of a particular database
-schema or application endpoint.
 
 ## 1. The questions the policy answers
 
