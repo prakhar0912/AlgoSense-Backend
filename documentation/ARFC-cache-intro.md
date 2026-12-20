@@ -1,4 +1,4 @@
-# ARFC: the simple explanation
+# ARFC: Adaptive Recency-Frequency Cache Intro 
 
 **Adaptive Recency-Frequency Cache** keeps recently used entries in LRU and
 frequently used entries in LFU. It remembers some removed keys so it can learn
