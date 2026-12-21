@@ -1,553 +1,217 @@
 # AlgoSense Backend
 
-Backend services for AlgoSense, an AI-assisted platform for practicing data structures and algorithms.
+**Practice explaining how you solve DSA problems.** AlgoSense lets users submit
+written explanations of their approach to a data structures and algorithms
+problem. AI evaluates the reasoning, identifies missing edge cases, and gives
+feedback. A rating system tracks the user's progress across problems and topics.
 
-AlgoSense evaluates a user's written problem-solving approach, identifies missing edge cases, calculates performance scores, and maintains global and topic-specific ratings. It exposes both a REST API and an OAuth-protected Model Context Protocol (MCP) server with interactive HTML resources.
+```text
+Choose a problem -> Write an explanation -> Submit -> Receive feedback and ratings
+```
+
+This repository contains the API, MCP server, evaluation worker, and the services
+needed to run the backend locally. The
+[React frontend](https://github.com/FRONTEND_OWNER/FRONTEND_REPOSITORY) runs separately.
+<!-- Replace the frontend repository URL above when it is available. -->
 
 ## Features
 
-- DSA problem browsing and administration
-- Asynchronous AI-assisted solution evaluation
-- Approach and edge-case scoring
-- Global and topic-specific rating tracking
-- Attempt-aware rating adjustments
-- Auth0 authentication and scope-based authorization
-- REST and MCP interfaces
-- Interactive MCP App resources
-- PostgreSQL persistence with transactional score updates
-- Redis-backed BullMQ processing
-- Startup, liveness, and readiness probes
-- Graceful process shutdown
-- Soft deletion of users and problems
+- **ARFC cache:** An adaptive Redis cache that balances recently used and
+  frequently used entries, remembers removed keys, and uses partition TTLs and
+  generation tokens. [Read the short explanation](documentation/ARFC-cache-intro.md).
+- **Redis-backed BullMQ queue:** Submissions enter a background job queue so
+  requests do not wait for AI evaluation to finish. [How the queue works](documentation/job-queuing-architecture.md).
+- **Asynchronous AI evaluation:** A separate worker evaluates explanations,
+  checks approaches and edge cases, and saves feedback through OpenRouter.
+- **OAuth 2.1 login pattern and RBAC:** Auth0 Authorization Code + PKCE and OpenID
+  Connect, backend-managed HttpOnly session cookies, and role-based permissions.
+- **Kubernetes architecture:** Separate Deployments let you scale the API and
+  evaluation workers independently. [See the architecture diagrams](documentation/kubernetes-architecture.md).
+- **ELO user ratings:** Global and topic-specific ratings evolve with performance,
+  difficulty, and repeated attempts. [How the ELO ratings system works in Algosense](documentation/user-rating-system.md).
+- **REST, MCP, and React interfaces:** Use the REST API from the separate
+  [React frontend](https://github.com/FRONTEND_OWNER/FRONTEND_REPOSITORY), or use
+  authenticated MCP tools and interactive views from a compatible MCP client.
+- **Health probes:** Separate startup, liveness, and readiness endpoints for the
+  API and worker help identify whether each process and its dependencies are ready.
+- **Graceful shutdown:** API listeners, workers, database pools, and Redis
+  connections are closed during process shutdown.
+- **Global error handling:** The REST API returns JSON errors through a shared
+  error handler, while MCP tools report failures through their own interface.
+- **Fault tolerance:** Cache failures fall back to PostgreSQL, retryable jobs use
+  exponential backoff, and rating updates are protected by database transactions. And other measures in, [How fault tolerance works](documentation/fault-tolerance.md).
+- **Testing:** Jest unit and integration tests, k6 load and concurrency tests,
+  and manual MCP checks with MCPJam Inspector. [Read the testing guide](documentation/testing.md).
+- **Problem management:** Browse and search problems, manage users and problems
+  through authorized admin routes, and retain submission history.
+- **Automatic database migrations:** Fresh databases are initialized and pending
+  schema changes run before the API and worker start.
 
-## Architecture
+## Get started with Docker Compose 🚀
 
-```mermaid
-flowchart LR
-    Client[Web or API Client]
-    MCPClient[MCP Client]
+This guide runs the backend using [compose.yaml](compose.yaml). Docker builds the
+application, so you do not need to install Node.js, PostgreSQL, Redis, or build the
+MCP resources manually. Kubernetes is not needed for this local setup.
 
-    Client --> REST[Express REST API]
-    MCPClient --> MCP[OAuth-protected MCP Server]
+### Prerequisites
 
-    REST --> Auth0[Auth0]
-    MCP --> Auth0
+1. **Install and start Docker for your operating system:**
 
-    REST --> PostgreSQL[(PostgreSQL)]
-    MCP --> PostgreSQL
+   | OS | Installation guide |
+   | --- | --- |
+   | Windows | [Docker Desktop for Windows](https://docs.docker.com/desktop/setup/install/windows-install/) |
+   | macOS | [Docker Desktop for Mac](https://docs.docker.com/desktop/setup/install/mac-install/) |
+   | Linux | [Docker Engine](https://docs.docker.com/engine/install/) and the [Compose plugin](https://docs.docker.com/compose/install/linux/) |
 
-    REST --> Queue[(Redis / BullMQ)]
-    MCP --> Queue
+   Use Linux containers and an up-to-date Compose plugin. This project uses raw
+   environment files, supported by Compose 2.30.0 and newer.
+   [Docker environment-file documentation](https://docs.docker.com/compose/how-tos/environment-variables/set-environment-variables/).
 
-    Queue --> Worker[Evaluation Worker]
-    Worker --> OpenRouter[OpenRouter]
-    Worker --> PostgreSQL
+2. **Have an Auth0 account.** Follow the [Auth0 setup guide](documentation/auth0-setup.md)
+   when filling in your environment files below.
+3. **Get an OpenRouter API key.** Sign in and [create a key](https://openrouter.ai/settings/keys).
+   Your account must have access to the models used for evaluation.
+   [OpenRouter quickstart](https://openrouter.ai/docs/quickstart).
+
+Check that Docker is available:
+
+```sh
+docker --version
+docker compose version
 ```
 
-The API and MCP server run in one process. Submission evaluation runs in a separate worker process so that AI latency does not hold open HTTP requests.
+### 1. Clone the repository
 
-### Submission lifecycle
-
-1. The client submits a solution explanation.
-2. The API validates the input and creates a `pending` submission.
-3. The submission ID is added to the BullMQ queue.
-4. The worker changes the submission to `evaluating`.
-5. OpenRouter evaluates the approach and edge-case coverage.
-6. The response is validated with Zod.
-7. Submission results and user ratings are updated in one PostgreSQL transaction.
-8. The submission becomes `completed`, or `failed` after an unrecoverable error or exhausted retries.
-9. The client polls the submission endpoint for the final result.
-
-## Technology stack
-
-- Node.js 24
-- TypeScript with NodeNext ESM
-- Express 5
-- PostgreSQL
-- Redis and BullMQ
-- Auth0
-- OpenRouter
-- Model Context Protocol
-- Zod
-- Jest and ts-jest
-- Vite and `vite-plugin-singlefile`
-- Docker
-
-## Prerequisites
-
-Install or provision:
-
-- Node.js 24 and npm
-- PostgreSQL with support for `uuidv7()`
-- Redis
-- An Auth0 tenant and API
-- An OpenRouter API key
-
-## Getting started
-
-Docker Compose and Kubernetes both read the six configuration and secret files
-in [`env/`](env/) at the repository root. Copy each missing file from its
-`.example` template and fill in the values. See the [environment file mapping](k8s/README.md#environment-placeholders).
-Neither deployment needs a root `.env` or `.env.docker.local` file.
-
-The following steps run the application directly with Node.js.
-
-### 1. Install dependencies
-
-```bash
-npm install
+```sh
+git clone https://github.com/prakhar0912/AlgoSense-Backend.git
+cd AlgoSense-Backend
 ```
 
-### 2. Create the database
+Run all following commands from this directory.
 
-Create a dedicated PostgreSQL 18+ database and configure its `PGHOST`, `PGPORT`,
-`PGUSER`, `PGPASSWORD`, and `PGDATABASE` settings in `.env` as shown below. Then
-apply pending migrations from the project root:
+### 2. Create your environment files
 
-```bash
-npm run migrate:up
-```
+The [env/](env/) directory contains six `.example` files. Copy each one and remove
+only the `.example` suffix. The commands below preserve files you already have.
 
-The schema creates the `users`, `problems`, and `submissions` tables, along with their enum types, foreign keys, and indexes.
+<details>
+<summary>Windows: PowerShell commands</summary>
 
-The second migration enables `pg_trgm` and adds partial title/slug indexes for `ProblemDAO.searchForUser`. Existing databases initialized using the old SQL scripts must first follow [baseline adoption](documentation/database-migrations.md#existing-databases). Migration files live in root-level `migrations/` and are packaged in the Docker image. See [database migrations](documentation/database-migrations.md) for authoring, local/Compose usage, and Kubernetes release instructions.
-
-Search uses the database's `pg_trgm.word_similarity_threshold` (default `0.6`); callers must validate search input and pagination. Blank searches return no rows, and topic filters use the same exact-array matching as `listForUser`.
-
-### 3. Configure the environment
-
-Create a `.env` file in the project root:
-
-```dotenv
-NODE_ENV=development
-
-# HTTP services
-API_PORT=3001
-MCP_PORT=3000
-WORKER_HEALTH_PORT=3002
-
-# MCP
-MCP_PUBLIC_URL=http://localhost:3000/mcp
-MCP_RESOURCE_HOST=localhost
-
-# PostgreSQL
-PGHOST=localhost
-PGPORT=5432
-PGUSER=postgres
-PGPASSWORD=change-me
-PGDATABASE=algosense
-
-# Redis
-REDIS_HOST=localhost
-REDIS_PORT=6379
-
-# Auth0
-ISSUER_BASE_URL=https://your-tenant.auth0.com/
-AUDIENCE=https://api.algosense.com
-
-# AI evaluation
-OPEN_ROUTER_KEY=change-me
-
-# Load-testing configuration
-LOAD_TEST=false
-CLIENTID=
-DOMAIN=
-CLIENTSECRET=
-TEST_USERS_PASSWORD=
-```
-
-Do not commit `.env` files or credentials.
-
-### 4. Build the MCP resources
-
-```bash
-npm run build-mcp-resources
-```
-
-This creates the self-contained MCP HTML resources in `dist-mcp-resources/`.
-
-### 5. Start the API and MCP server
-
-```bash
-npm run dev
-```
-
-By default:
-
-- REST API: `http://localhost:3001`
-- MCP endpoint: `http://localhost:3000/mcp`
-
-When `LOAD_TEST=true`, the MCP server is disabled.
-
-### 6. Start the evaluation worker
-
-Run the worker in another terminal:
-
-```bash
-npm run dev-worker
-```
-
-The worker health server listens on `http://localhost:3002` by default.
-
-## Authentication and authorization
-
-The REST API validates Auth0 access tokens using the configured issuer, audience, and RS256 signatures.
-
-Send protected requests with:
-
-```http
-Authorization: Bearer <access-token>
-```
-
-Authorization is enforced through scopes such as:
-
-- `view:self`
-- `delete:self`
-- `view:self-submission`
-- `view:partial-problem`
-- `create:submission`
-- `view:problem`
-- `create:problem`
-- `delete:problem`
-- `view:user`
-- `update:user`
-- `delete:user`
-
-The MCP server additionally requires the `mcp:connect` scope.
-
-When a user authenticates for the first time, the backend can create the corresponding local profile from Auth0 custom claims.
-
-## REST API
-
-Except for the root and health endpoints, routes require authentication and the appropriate permission.
-
-### General endpoints
-
-| Method | Endpoint | Description |
-| --- | --- | --- |
-| `GET` | `/` | Return the API name |
-| `GET` | `/startupz` | Report whether the listener has started |
-| `GET` | `/livez` | Report process liveness |
-| `GET` | `/readyz` | Report application and dependency readiness |
-
-### User endpoints
-
-| Method | Endpoint | Required scope | Description |
-| --- | --- | --- | --- |
-| `GET` | `/user/profile` | `view:self` | Return the authenticated user's profile |
-| `GET` | `/user/submissions` | `view:self-submission` | List the user's submissions |
-| `POST` | `/user/submitSolution` | `create:submission` | Create and enqueue a submission |
-| `GET` | `/user/getSubmission/:id` | `create:submission` | Return a submission and its current status |
-| `DELETE` | `/user/delete` | `delete:self` | Soft-delete the authenticated user |
-
-Pagination endpoints accept `page` and `perPage` query parameters.
-
-### Problem endpoints
-
-| Method | Endpoint | Required scope | Description |
-| --- | --- | --- | --- |
-| `GET` | `/problem/all` | `view:partial-problem` | List user-visible problems |
-| `GET` | `/problem/byId/:id` | `view:partial-problem` | Find a problem by ID |
-| `GET` | `/problem/bySlug/:slug` | `view:partial-problem` | Find a problem by slug |
-
-User-facing problem responses omit evaluation details that would reveal expected solutions.
-
-### Administration endpoints
-
-| Method | Endpoint | Required scope | Description |
-| --- | --- | --- | --- |
-| `GET` | `/admin/problems` | `view:problem` | List problems with administrative data |
-| `GET` | `/admin/problem/:id` | `view:problem` | Find a problem by ID |
-| `GET` | `/admin/problem/slug/:slug` | `view:problem` | Find a problem by slug |
-| `POST` | `/admin/problem/create` | `create:problem` | Create a problem |
-| `DELETE` | `/admin/problem/:id` | `delete:problem` | Soft-delete a problem |
-| `GET` | `/admin/users` | `view:user` | List and filter users |
-| `PUT` | `/admin/users/:userId` | `update:user` | Update a user |
-| `DELETE` | `/admin/users/:id` | `delete:user` | Soft-delete a user |
-
-## Submitting a solution
-
-```http
-POST /user/submitSolution
-Authorization: Bearer <access-token>
-Content-Type: application/json
-
-{
-  "problem_id": "019a1234-5678-7000-8000-123456789abc",
-  "userInput": "I would use a hash map to track previously seen values..."
-}
-```
-
-The explanation must contain between 20 and 3,000 characters.
-
-The API immediately returns an identifier:
-
-```json
-{
-  "success": {
-    "submission_id": "019a9876-5432-7000-8000-abcdef123456"
+```powershell
+Get-ChildItem -Path env -Filter '.env.*.example' -File | ForEach-Object {
+  $target = Join-Path $_.DirectoryName ($_.Name -replace '\.example$', '')
+  if (-not (Test-Path -LiteralPath $target)) {
+    Copy-Item -LiteralPath $_.FullName -Destination $target
   }
 }
 ```
 
-Poll for the result:
+</details>
 
-```http
-GET /user/getSubmission/019a9876-5432-7000-8000-abcdef123456
-Authorization: Bearer <access-token>
+<details>
+<summary>macOS / Linux: bash commands</summary>
+
+```bash
+for template in env/.env.*.example; do
+  target="${template%.example}"
+  if [ ! -e "$target" ]; then
+    cp "$template" "$target"
+  fi
+done
 ```
 
-Submission statuses are:
+</details>
 
-- `pending`
-- `evaluating`
-- `completed`
-- `failed`
+Open the new files and complete these settings:
 
-## MCP interface
-
-The MCP server is exposed at:
-
-```text
-POST /mcp
-```
-
-Available tools include:
-
-| Tool | Description |
+| File | What to set |
 | --- | --- |
-| `get_my_profile` | Display the authenticated user's profile |
-| `see-my-submissions` | Display paginated submission history |
-| `submit-solution` | Submit an explanation for evaluation |
-| `check-submission` | Check an evaluation's status |
-| `delete-user-profile` | Soft-delete the authenticated profile |
-| `view-all-problems` | Display paginated problems |
-| `find-problem-by-id` | Find and display a problem by ID |
-| `find-problem-by-slug` | Find and display a problem by slug |
+| `env/.env.database` | Keep the supplied local database/Redis settings and `NODE_ENV=development` |
+| `env/.env.database.secrets` | Choose a nonempty `PGPASSWORD` for the local database |
+| `env/.env.application` | Set `ISSUER_BASE_URL`, `AUDIENCE`, and `CLIENT_ID` using the [Auth0 guide](documentation/auth0-setup.md) |
+| `env/.env.application.secrets` | Set Auth0 `CLIENT_SECRET` and your own random `SESSION_SECRET` of at least 32 characters |
+| `env/.env.worker` | Keep the defaults, including `LOAD_TEST=false` |
+| `env/.env.worker.secrets` | Set `OPEN_ROUTER_KEY` |
 
-Interactive views are built as self-contained HTML files and served from `dist-mcp-resources/`.
+Keep the example localhost URLs and `LOAD_TEST=false` for this setup. Write raw
+`KEY=value` entries without wrapping values in quotes. The real environment files
+are ignored by Git; keep credentials out of commits.
 
-After editing an MCP HTML template or browser script, rebuild the resources:
+### 3. Start the backend
 
-```bash
-npm run build-mcp-resources
+```sh
+docker compose config --quiet
 ```
 
-The development server does not rebuild these resources automatically.
+If that command reports no errors, start the services:
 
-## Rich Input ELO rating system
-
-AlgoSense uses a **Rich Input ELO rating system** instead of treating a submission as a simple accepted-or-rejected result. The platform evaluates the quality of the user's reasoning and uses that richer performance signal to update both an overall rating and topic-specific ratings.
-
-Each problem contains its expected approaches, explanation requirements, complexity information, evaluation criteria, and edge cases weighted by importance. The evaluation combines this structured problem data with the AI's analysis of the submitted explanation. It considers:
-
-- Which expected approach the user identified
-- Whether that approach is optimal, correct, partially correct, or incorrect
-- Whether the explanation passes the problem's evaluation criteria
-- Which important points are missing from the explanation
-- Whether each edge case was covered correctly, partially, incorrectly, or not at all
-- The problem's configured difficulty and rating
-- The user's number of attempts on the same problem
-
-The categorical AI output is converted into deterministic numeric inputs. Approach quality maps to an approach score, while edge-case coverage is combined with each edge case's `critical`, `high`, `medium`, or `low` importance. Together with the problem difficulty, these values form the user's performance for the submission:
-
-```math
-User\ Performance = 0.55 \times \frac{Approach\ Score}{100}
-+ 0.25 \times \frac{Edge\ Case\ Score}{100}
-+ 0.20 \times \frac{Difficulty\ Weight}{100}
+```sh
+docker compose up --build -d
 ```
 
-### Global and topic-specific ratings
+The first build can take a few minutes. Compose starts PostgreSQL, the queue Redis,
+and a separate ARFC Redis. It runs migrations before starting the API and worker.
+The image build also compiles TypeScript and creates the MCP HTML resources, while
+cache Redis loads its Lua Functions on startup.
 
-Every user has a global ELO rating as well as individual ratings for the DSA topics they have practiced. For a given problem, the expected performance calculation considers:
+### 4. Check that everything started
 
-- 50% of the user's global ELO rating
-- 30% from the user's ratings across the problem's primary topics
-- 20% from the user's ratings across the problem's secondary topics
-
-When no useful topic history exists, the global rating is used as the fallback. This lets a user's profile express strengths independently; for example, a user may have a strong `dynamic-programming` rating while still developing their `graphs` rating.
-
-The resulting effective user rating is compared with the problem's rating using the ELO probability function:
-
-```math
-Expected\ Performance = \frac{1}{1 + 10^{\frac{Problem\ Rating - Effective\ User\ Rating}{400}}}
+```sh
+docker compose ps -a
+docker compose logs --tail=100 migrate api worker redis-cache
 ```
 
-The rating change is then based on the difference between actual and expected performance:
+The `migrate` service should finish with **exit code 0**. That is a successful
+one-time task. The other services should remain running.
 
-```math
-\Delta R = Attempt\ Modifier \times K \times (Actual\ Performance - Expected\ Performance)
-```
-
-The global ELO rating and primary-topic ratings receive the full calculated change. Secondary-topic ratings receive half of that change. Repeated attempts progressively reduce the modifier, which limits rating gains from repeatedly submitting against the same problem.
-
-### Profile scores
-
-Alongside ELO ratings, AlgoSense maintains three easier-to-read indicators:
-
-- **Approach score:** a difficulty-weighted average of approach quality across submissions
-- **Edge-case score:** a difficulty-weighted average of edge-case coverage
-- **Consistency score:** a measure based on the user's practice activity
-
-These are combined into the user's total score:
-
-```math
-Total\ Score = 0.45 \times Approach\ Score
-+ 0.35 \times Edge\ Case\ Score
-+ 0.20 \times Consistency\ Score
-```
-
-Submission results, aggregate scores, the global ELO rating, and affected topic ratings are updated together inside a PostgreSQL transaction. See [user-rating-system.md](user-rating-system.md) for the complete formulas, mappings, examples, and rationale behind the model.
-
-## Health probes
-
-The API and worker expose separate health probes.
-
-| Endpoint | Meaning |
+| What to check | Address |
 | --- | --- |
-| `/startupz` | The process listener started successfully |
-| `/livez` | The process can respond |
-| `/readyz` | The process is started, not shutting down, and its dependencies are healthy |
+| REST API | [http://localhost:3001](http://localhost:3001) |
+| API readiness | [http://localhost:3001/readyz](http://localhost:3001/readyz) |
+| Worker readiness | [http://localhost:3002/readyz](http://localhost:3002/readyz) |
+| MCP endpoint | `http://localhost:3000/mcp` |
 
-REST readiness checks PostgreSQL and the producer queue.
+Readiness should return HTTP 200 once dependencies are ready. Docker health checks
+for API/worker use liveness, so check `/readyz` as well. The MCP endpoint requires
+an authenticated MCP client; opening it directly in a browser is not a login test.
 
-Worker readiness checks PostgreSQL, the worker's Redis connections, and whether the BullMQ worker is running and not paused.
+### 5. Sign in and use the backend
 
-Dependency failures affect readiness but not liveness, preventing temporary PostgreSQL or Redis failures from causing restart loops.
+Open [http://localhost:3001/auth/login](http://localhost:3001/auth/login) to sign in.
+The backend redirects to your frontend after login. You can check the session in
+the same browser at [http://localhost:3001/auth/session](http://localhost:3001/auth/session).
 
-## Available scripts
+Start the [React frontend](https://github.com/FRONTEND_OWNER/FRONTEND_REPOSITORY)
+separately using its own instructions. Its default local origin here is
+`http://localhost:5173`. The [Auth0 guide](documentation/auth0-setup.md) also explains
+browser requests and the additional setup needed for MCP.
 
-| Command | Description |
+A fresh database contains the schema but **no DSA problems**. Add problems through
+the authorized admin API or your own data import before expecting a populated list.
+See the [admin endpoint reference](README.md#administration-endpoints).
+
+### Stop or restart
+
+```sh
+docker compose down
+docker compose up -d
+```
+
+`down` stops the stack and preserves named database/queue volumes. Run
+`docker compose up --build -d` again after changing backend code.
+
+## If something does not work
+
+| Symptom | First thing to check |
 | --- | --- |
-| `npm run dev` | Watch and run the REST and MCP servers |
-| `npm run dev-worker` | Watch and run the evaluation worker |
-| `npm run build` | Compile TypeScript into `dist/` |
-| `npm run build-mcp-resources` | Build the five MCP HTML resources |
-| `npm run start` | Run the compiled API and MCP servers |
-| `npm run start-worker` | Run the compiled worker |
-| `npm test` | Run the Jest test suite |
-| `npx tsc --noEmit` | Type-check the backend source |
-| `npm run test-mcp` | Open the MCPJam inspector |
+| Compose rejects `format: raw` | Update Docker Compose |
+| API exits with a configuration error | Complete every required Auth0 value and secret in `env/` |
+| Login returns a callback error | Match `http://localhost:3001/auth/callback` exactly in Auth0 |
+| Login succeeds but routes deny access | Assign the user's role and enable permissions in access tokens |
+| Login redirects to a page that does not load | Start the separate frontend or check `FRONTEND_ORIGIN` |
+| AI evaluation fails | Check the worker logs, OpenRouter key, and model access |
+| Port is already in use | Stop the conflicting local service before starting Compose |
+| Migrations fail on an older database volume | Follow [existing-database adoption](documentation/database-migrations.md#existing-databases) |
 
-For a production build:
-
-```bash
-npm run build
-npm run build-mcp-resources
-```
-
-The server and worker must then run as separate processes:
-
-```bash
-npm run start
-npm run start-worker
-```
-
-## Testing
-
-Run all tests:
-
-```bash
-npm test
-```
-
-Run one suite:
-
-```bash
-npm test -- src/use-cases/user/tests/register.test.ts
-```
-
-Type-check the source:
-
-```bash
-npx tsc --noEmit
-```
-
-DAO integration tests use a real PostgreSQL database and write fixtures. Always use a dedicated test database.
-
-The repository also includes k6 load-test scripts under:
-
-```text
-src/infrastructure/api/express/load-tests/
-```
-
-Generated reports are stored in `load-test-reports/`.
-
-## Docker
-
-Build the image:
-
-```bash
-docker build -t algosense-backend .
-```
-
-The image builds both the TypeScript backend and MCP HTML resources. It exposes ports `3000`, `3001`, and `3002`.
-
-The default container command starts the API and MCP process. Run the worker as a separate container using:
-
-```bash
-node dist/infrastructure/queue/bullmq/worker.js
-```
-
-Both containers require access to the same PostgreSQL database and Redis instance.
-
-## Project structure
-
-```text
-.
-├── build-scripts/
-│   └── build-mcp-resources.mjs
-├── src/
-│   ├── config/                 # Configuration, dependencies, and scoring weights
-│   ├── controllers/            # Request-to-use-case coordination
-│   ├── entities/               # Domain models
-│   ├── errors/                 # Domain HTTP errors
-│   ├── interfaces/             # Application contracts
-│   ├── infrastructure/
-│   │   ├── api/express/        # REST API, routes, middleware, and load tests
-│   │   ├── data-access/        # PostgreSQL DAOs and schema
-│   │   ├── health-probes/      # Startup, liveness, and readiness probes
-│   │   ├── mcp/                # MCP server, tools, and interactive resources
-│   │   ├── queue/bullmq/       # Queue adapter and evaluation worker
-│   │   ├── utils/              # Auth, AI evaluation, scoring, and notifications
-│   │   └── validation/zod/     # Input and model-response validation
-│   ├── use-cases/
-│   │   ├── admin/
-│   │   └── user/
-│   └── server.ts
-├── Dockerfile
-├── implementation-decisions.md
-├── user-rating-system.md
-└── vite.config.ts
-```
-
-## Error responses
-
-Errors are serialized by the centralized Express error handler:
-
-```json
-{
-  "error": "ValidationError",
-  "message": "User Input Invalid",
-  "details": [
-    {
-      "field": "userInput",
-      "message": "Solution must be at least 20 characters long"
-    }
-  ]
-}
-```
-
-Depending on the environment and error, `originalError` may also be present.
-
-## Design notes
-
-- Submissions are evaluated asynchronously to isolate API latency from AI-provider latency.
-- Score and rating updates occur inside PostgreSQL transactions.
-- Worker concurrency and AI request rates are bounded.
-- BullMQ jobs use exponential retry backoff.
-- Users and problems use soft deletion so historical submissions retain valid relationships.
-- MCP resources are generated separately from the backend TypeScript build.
-- The server should be launched from the project root because MCP HTML paths are resolved from the working directory.
-
-Further implementation rationale is documented in [implementation-decisions.md](implementation-decisions.md).
+For more detail, see [the full README](README.md), [ARFC documentation](documentation/ARFC-cache.md),
+and [database migrations](documentation/database-migrations.md).

@@ -301,9 +301,9 @@ function normalizeScores(value: unknown): UserScores {
   scores.edge_case_score = toFiniteNumber(raw.edge_case_score)
   scores.days_logged_in = toIsoStringArray(raw.days_logged_in)
   scores.total_score = raw.total_score === undefined || raw.total_score === null
-    ? (weights.totalScoreWeights.approach_score * scores.approaches_score) + scores.consistency_score +
-    (weights.totalScoreWeights.edge_case_score * scores.edge_case_score) +
-    (weights.totalScoreWeights.consistency_score * scores.consistency_score)
+    ? (weights.totalScoreWeights.approach_score * scores.approaches_score)
+    + (weights.totalScoreWeights.edge_case_score * scores.edge_case_score)
+    + (weights.totalScoreWeights.consistency_score * scores.consistency_score)
     : toFiniteNumber(raw.total_score)
 
   return scores

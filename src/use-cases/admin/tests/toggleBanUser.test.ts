@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
-import User from '../../../entities/user.js';
-import type IUserDAO from '../../../interfaces/user/userDAO.js';
+import { User } from '../../../entities/index.js';
+import type { IUserDAO } from '../../../interfaces/index.js';
 import ToggleBanUser from '../toggleBanUser.js';
 
 function createUser(overrides: Partial<User> = {}): User {
@@ -12,8 +12,8 @@ function createUser(overrides: Partial<User> = {}): User {
     last_name: 'User',
     role: 'user' as const,
     banned: false,
-    scores: null,
-    created_at: new Date('2026-01-01T00:00:00.000Z'),
+    deleted_at: null,
+    created_at: '2026-01-01T00:00:00.000Z',
     last_5_submissions: null,
     email_verified: true,
     email_notifications_enabled: true,

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals"
-import type { PoolClient } from "pg"
+import { mockDb } from "./mockDb.js"
 
 import type { IProblemDAO } from "../../../interfaces/index.js"
 
@@ -9,29 +9,26 @@ await jest.unstable_mockModule("../client.js", () => ({
 
 const { default: ProblemDAO } = await import("../problemDAO.js")
 
-type DbClient = Pick<PoolClient, "query">
-
 describe("ProblemDAO.searchForUser", () => {
-  let query: jest.MockedFunction<DbClient["query"]>
+  let query: ReturnType<typeof mockDb>["query"]
   let dao: IProblemDAO
 
   beforeEach(() => {
-    query = jest.fn<DbClient["query"]>()
-    dao = new ProblemDAO({ query })
+    const db = mockDb()
+    query = db.query
+    dao = new ProblemDAO(db.client)
   })
 
   it("maps public rows without exposing solution fields and preserves database result order", async () => {
+    // Arrange
     const publicRow = {
       id: "problem-1",
       title: "Binary Search",
-      description: "Find a target in a sorted array.",
       rating: "1500",
       slug: "binary-search",
       primary_topics: ["binary-search"],
       secondary_topics: null,
-      similar_problems: [],
       difficulty: "easy",
-      deleted_at: null,
     }
     query.mockResolvedValueOnce({
       rows: [
@@ -39,48 +36,55 @@ describe("ProblemDAO.searchForUser", () => {
         { ...publicRow, id: "problem-2", title: "Search Insert Position" },
       ],
       rowCount: 2,
-    } as never)
+    })
 
-    const result = await dao.searchForUser("binar serch", {}, 1, 10)
+    // Act
+    const result = await dao.searchForUser("binar serch", 1, 10)
 
+    // Assert
     expect(result).toEqual({
       data: [
-        { ...publicRow, rating: 1500, secondary_topics: [] },
-        { ...publicRow, id: "problem-2", title: "Search Insert Position", rating: 1500, secondary_topics: [] },
+        { ...publicRow, rating: 1500, secondary_topics: [], similar_problems: [] },
+        { ...publicRow, id: "problem-2", title: "Search Insert Position", rating: 1500, secondary_topics: [], similar_problems: [] },
       ],
       pagination: { page: 1, perPage: 10 },
     })
     const [sql, params] = query.mock.calls[0]!
     expect(sql).not.toMatch(/\b(hints|approaches|evaluation_criteria)\b/)
+    expect(sql).toContain("SELECT id, title, rating, slug, primary_topics, secondary_topics, difficulty")
     expect(sql).toContain("WHERE deleted_at IS NULL")
+    expect(sql).toContain("s.term <> ''")
     expect(params).toEqual(["binar serch", 10, 0])
     expect(query).toHaveBeenCalledTimes(1)
   })
 
-  it("binds filters, search text, and pagination without placeholder collisions", async () => {
-    query.mockResolvedValueOnce({ rows: [], rowCount: 0 } as never)
+  it.each([
+    ["substring", 3, 5, 10],
+    ["", 1, 10, 0],
+    ["   ", 2, 25, 25],
+    ["123", 4, 1, 3],
+    ["\u6570\u7ec4", 1, 20, 0],
+  ] as const)("binds search %j and pagination without placeholder collisions", async (term, page, size, offset) => {
+    // Arrange
+    query.mockResolvedValueOnce({ rows: [], rowCount: 0 })
 
-    await dao.searchForUser("substring", {
-      difficulty: "medium",
-      primary_topics: ["sliding-window"],
-      secondary_topics: ["string"],
-    }, 3, 5)
+    // Act
+    const result = await dao.searchForUser(term, page, size)
 
+    // Assert
     const [sql, params] = query.mock.calls[0]!
-    expect(params).toEqual(["medium", ["sliding-window"], ["string"], "substring", 5, 10])
-    expect(sql).toContain("difficulty IS NOT DISTINCT FROM $1::difficulty_enum")
-    expect(sql).toContain("primary_topics IS NOT DISTINCT FROM $2::varchar[]")
-    expect(sql).toContain("secondary_topics IS NOT DISTINCT FROM $3::varchar[]")
-    expect(sql).toContain("lower(btrim($4::text))")
-    expect(sql).toContain("LIMIT $5")
-    expect(sql).toContain("OFFSET $6")
+    expect(params).toEqual([term, size, offset])
+    expect(sql).toContain("lower(btrim($1::text))")
+    expect(sql).toContain("LIMIT $2")
+    expect(sql).toContain("OFFSET $3")
+    expect(result).toEqual({ data: [], pagination: { page, perPage: size } })
   })
 
   it("keeps hostile input in parameters and escapes literal LIKE wildcards", async () => {
     const search = "50%_!'; DROP TABLE problems; --"
-    query.mockResolvedValueOnce({ rows: [], rowCount: 0 } as never)
+    query.mockResolvedValueOnce({ rows: [], rowCount: 0 })
 
-    await dao.searchForUser(search, {}, 1, 10)
+    await dao.searchForUser(search, 1, 10)
 
     const [sql, params] = query.mock.calls[0]!
     expect(sql).not.toContain(search)
@@ -90,9 +94,9 @@ describe("ProblemDAO.searchForUser", () => {
   })
 
   it("returns an empty paginated result when PostgreSQL finds no matches", async () => {
-    query.mockResolvedValueOnce({ rows: [], rowCount: 0 } as never)
+    query.mockResolvedValueOnce({ rows: [], rowCount: 0 })
 
-    await expect(dao.searchForUser("no-match", {}, 2, 10)).resolves.toEqual({
+    await expect(dao.searchForUser("no-match", 2, 10)).resolves.toEqual({
       data: [],
       pagination: { page: 2, perPage: 10 },
     })
@@ -102,6 +106,6 @@ describe("ProblemDAO.searchForUser", () => {
     const error = new Error("database unavailable")
     query.mockRejectedValueOnce(error)
 
-    await expect(dao.searchForUser("search", {}, 1, 10)).rejects.toBe(error)
+    await expect(dao.searchForUser("search", 1, 10)).rejects.toBe(error)
   })
 })

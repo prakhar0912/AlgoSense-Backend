@@ -54,8 +54,8 @@ describe('ToggleBanUser', () => {
       expect(findById).toHaveBeenCalledWith('user-123');
       expect(toggleBanUserDAO).toHaveBeenCalledTimes(1);
       expect(toggleBanUserDAO).toHaveBeenCalledWith('user-123', toggle);
-      expect(findById.mock.invocationCallOrder[0]).toBeLessThan(
-        toggleBanUserDAO.mock.invocationCallOrder[0],
+      expect(findById.mock.invocationCallOrder[0]!).toBeLessThan(
+        toggleBanUserDAO.mock.invocationCallOrder[0]!,
       );
       expect(result).toBe(updatedUser);
     });
@@ -145,8 +145,8 @@ describe('ToggleBanUser', () => {
       expect(findById).toHaveBeenCalledWith('user-123');
       expect(toggleBanUserDAO).toHaveBeenCalledTimes(1);
       expect(toggleBanUserDAO).toHaveBeenCalledWith('user-123', true);
-      expect(findById.mock.invocationCallOrder[0]).toBeLessThan(
-        toggleBanUserDAO.mock.invocationCallOrder[0],
+      expect(findById.mock.invocationCallOrder[0]!).toBeLessThan(
+        toggleBanUserDAO.mock.invocationCallOrder[0]!,
       );
     });
   });

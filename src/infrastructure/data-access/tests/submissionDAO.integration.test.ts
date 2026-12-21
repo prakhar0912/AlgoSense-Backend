@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 
 import { Problem, Submission, User } from "../../../entities/index.js";
-import client, { pool } from "../client.js";
+import type { PoolClient } from "pg";
+import { pool } from "../client.js";
 import ProblemDAO from "../problemDAO.js";
 import SubmissionDAO from "../submissionDAO.js";
 import UserDAO from "../userDAO.js";
@@ -13,6 +14,8 @@ type TimingMetrics = {
   seedMs: number;
   cleanupMs: number;
   createMs: number[];
+  updateStatusMs: number[];
+  finalizeMs: number[];
   viewByIdMs: number[];
   viewByUserMs: number[];
   viewScoresByUserMs: number[];
@@ -27,15 +30,17 @@ const metrics: TimingMetrics = {
   seedMs: 0,
   cleanupMs: 0,
   createMs: [],
+  updateStatusMs: [],
+  finalizeMs: [],
   viewByIdMs: [],
   viewByUserMs: [],
   viewScoresByUserMs: [],
   viewNumberOfSubmissionsPerUserPerProblemMs: [],
 };
 
-const problemDAO = new ProblemDAO(client);
-const submissionDAO = new SubmissionDAO(client);
-const userDAO = new UserDAO(client);
+let problemDAO: ProblemDAO;
+let submissionDAO: SubmissionDAO;
+let userDAO: UserDAO;
 
 let createdFixturesInCurrentTest = 0;
 let createdFixturesTotal = 0;
@@ -80,7 +85,7 @@ function buildUserFixture(index: number): User {
   });
 }
 
-function buildProblemInput(index: number, difficulty: Problem["difficulty"]): Omit<Problem, "id"> {
+function buildProblemInput(index: number, difficulty: Problem["difficulty"]): Omit<Problem, "id" | "deleted_at"> {
   return {
     title: `${runId}-problem-${index}`,
     description: `${runId} description for submission problem ${index}`,
@@ -141,12 +146,14 @@ function buildSubmissionInput(
   problem: Problem,
   submittedAt: string,
   overrides: Partial<Submission> = {},
-): Partial<Submission> {
+): Omit<Submission, "id"> {
   const baseApproachScore = typeof overrides.approach_score === "number" ? overrides.approach_score : 75;
 
   return {
     user_id: userId,
     problem_id: problem.id,
+    status: "completed",
+    problem_title: problem.title,
     problem_rating: problem.rating,
     user_input: `console.log("${problem.id}")`,
     hints_used: [`${runId}-hint-${problem.id}`],
@@ -168,14 +175,23 @@ function buildSubmissionInput(
   };
 }
 
-async function createSubmission(input: Partial<Submission>): Promise<Submission> {
-  const createdSubmission = await measure(metrics.createMs, () => submissionDAO.create(input));
+async function createSubmission(input: Omit<Submission, "id">): Promise<Submission> {
+  const pending = await measure(metrics.createMs, () => submissionDAO.createInitial({ ...input, status: "pending" }));
   createdFixturesInCurrentTest += 1;
   createdFixturesTotal += 1;
-  return createdSubmission;
+  expect(pending).toMatchObject({ user_id: input.user_id, problem_id: input.problem_id, status: "pending" });
+  const evaluating = await measure(metrics.updateStatusMs, () => submissionDAO.updateStatus(pending.id, "evaluating"));
+  expect(evaluating).toMatchObject({ id: pending.id, status: "evaluating" });
+  return measure(metrics.finalizeMs, () => submissionDAO.createFinalSubmission({ ...input, id: pending.id }));
 }
 
+let client: PoolClient;
+
 beforeAll(async () => {
+  client = await pool.connect();
+  problemDAO = new ProblemDAO(client);
+  submissionDAO = new SubmissionDAO(client);
+  userDAO = new UserDAO(client);
   await client.query("SELECT 1");
   metrics.setupMs = performance.now() - suiteStartMs;
 });
@@ -205,15 +221,15 @@ afterAll(async () => {
     `[SubmissionDAO integration] setup=${metrics.setupMs.toFixed(5)} ms seed=${metrics.seedMs.toFixed(5)} ms cleanup=${metrics.cleanupMs.toFixed(5)} ms created=${createdFixturesTotal} cleaned=${cleanedFixturesTotal} total=${totalRuntimeMs.toFixed(5)} ms`,
   );
   console.info(
-    `[SubmissionDAO integration] create=${formatAverage(metrics.createMs)} viewById=${formatAverage(metrics.viewByIdMs)} viewByUser=${formatAverage(metrics.viewByUserMs)} viewScoresByUser=${formatAverage(metrics.viewScoresByUserMs)} viewNumberOfSubmissionsPerUserPerProblem=${formatAverage(metrics.viewNumberOfSubmissionsPerUserPerProblemMs)}`,
+    `[SubmissionDAO integration] createInitial=${formatAverage(metrics.createMs)} updateStatus=${formatAverage(metrics.updateStatusMs)} createFinalSubmission=${formatAverage(metrics.finalizeMs)} viewById=${formatAverage(metrics.viewByIdMs)} viewByUser=${formatAverage(metrics.viewByUserMs)} viewScoresByUser=${formatAverage(metrics.viewScoresByUserMs)} viewNumberOfSubmissionsPerUserPerProblem=${formatAverage(metrics.viewNumberOfSubmissionsPerUserPerProblemMs)}`,
   );
 
-  client.release();
+  client?.release();
   await pool.end();
 });
 
 describe("SubmissionDAO integration", () => {
-  it("round-trips create, viewById, viewByUser, and viewScoresByUser against PostgreSQL", async () => {
+  it("round-trips pending, evaluating and completed submissions, viewById, viewByUser, and viewScoresByUser against PostgreSQL", async () => {
     const createdUser = await seedUser(1);
     const easyProblem = await seedProblem(1, "easy");
     const mediumProblem = await seedProblem(2, "medium");
@@ -308,6 +324,11 @@ describe("SubmissionDAO integration", () => {
       elo_diff: 0,
     });
 
+    await expect(submissionDAO.findById(createdUser.id, bestMediumSubmission.id)).resolves.toEqual(lookedUp);
+    await expect(submissionDAO.findById("another-user", bestMediumSubmission.id)).resolves.toBeNull();
+    await expect(submissionDAO.updateStatus(bestMediumSubmission.id, "evaluating")).resolves.toBeNull();
+    await expect(submissionDAO.markFailed(bestMediumSubmission.id, "late failure")).resolves.toBeNull();
+
     const paginated = await measure(metrics.viewByUserMs, () => submissionDAO.viewByUser(createdUser.id));
     expect(paginated.pagination).toEqual({
       page: 1,
@@ -349,6 +370,33 @@ describe("SubmissionDAO integration", () => {
       () => submissionDAO.viewNumberOfSubmissionsPerUserPerProblem(createdUser.id, mediumProblem.id),
     );
     expect(submissionCount).toBe(3);
+  });
+
+  it.each(["pending", "evaluating"] as const)("marks a %s submission failed exactly once", async (status) => {
+    // Arrange
+    const user = await seedUser(1);
+    const problem = await seedProblem(1, "easy");
+    const pending = await measure(metrics.createMs, () => submissionDAO.createInitial({
+      user_id: user.id, problem_id: problem.id, user_input: "Use a map", hints_used: [], status: "pending", timer: null,
+    }));
+    createdFixturesInCurrentTest++;
+    createdFixturesTotal++;
+    if (status === "evaluating") {
+      await submissionDAO.updateStatus(pending.id, status);
+      await expect(submissionDAO.updateStatus(pending.id, status)).resolves.toMatchObject({ status });
+    }
+    const reason = "Provider unavailable";
+
+    // Act
+    const failed = await submissionDAO.markFailed(pending.id, reason);
+
+    // Assert
+    expect(failed).toEqual({ id: pending.id, failure_reason: reason, failed_at: expect.stringMatching(/^\d+$/) });
+    await expect(submissionDAO.markFailed(pending.id, "late failure")).resolves.toBeNull();
+    await expect(submissionDAO.updateStatus(pending.id, "evaluating")).resolves.toBeNull();
+    await expect(submissionDAO.viewById(pending.id)).resolves.toMatchObject({ ...failed, status: "failed" });
+    await expect(submissionDAO.viewScoresByUser(user.id)).resolves.toEqual([]);
+    await expect(submissionDAO.viewNumberOfSubmissionsPerUserPerProblem(user.id, problem.id)).resolves.toBe(1);
   });
 
   it("returns null, an empty page, and an empty score projection for missing submissions", async () => {

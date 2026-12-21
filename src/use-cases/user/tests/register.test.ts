@@ -1,13 +1,10 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-
+import { User } from '../../../entities/index.js';
+import type { IUserDAO, IValidator } from '../../../interfaces/index.js';
 import RegisterUser from '../register.js';
-import User from '../../../entities/user.js';
-import InternalServerError from '../../../errors/internalServerError.js';
-import { ValidationError } from '../../../errors/index.js';
-import type IUserDAO from '../../../interfaces/user/userDAO.js';
-import type IValidator from '../../../interfaces/validator.js';
 
-const VALID_PAYLOAD = {
+type Payload = Parameters<RegisterUser['call']>[0];
+const payload: Payload = {
   id: 'user-abc-123',
   email: 'newuser@example.com',
   first_name: 'Ada',
@@ -15,225 +12,109 @@ const VALID_PAYLOAD = {
   created_at: '2026-07-09T10:30:00.000Z',
   email_verified: false,
   email_notifications_enabled: false,
+  role: 'user',
 };
 
-
-type UserCreationPayload = {
-  id: string
-  email: string,
-  first_name?: string,
-  last_name?: string,
-  created_at: string,
-  email_verified: boolean,
-  email_notifications_enabled?: boolean
-}
-type MockUserDAO = jest.Mocked<IUserDAO>;
-type MockValidator = jest.Mocked<IValidator<UserCreationPayload>>;
-
-function buildPersistedUser(overrides: Partial<User> = {}) {
-  const persistedUser = new User();
-  Object.assign(persistedUser, {
-    id: VALID_PAYLOAD.id,
-    email: VALID_PAYLOAD.email,
-    first_name: VALID_PAYLOAD.first_name,
-    last_name: VALID_PAYLOAD.last_name,
-    role: 'user' as const,
-    banned: false,
-    scores: null,
-    created_at: VALID_PAYLOAD.created_at,
-    last_5_submissions: null,
-    email_verified: VALID_PAYLOAD.email_verified,
-    email_notifications_enabled: true,
-    ...overrides,
-  });
-
-  return persistedUser;
-}
-
 describe('RegisterUser use-case', () => {
-  let userDAO: MockUserDAO;
-  let validator: MockValidator;
+  let create: jest.MockedFunction<IUserDAO['create']>;
+  let validate: jest.MockedFunction<IValidator<Payload>['validate']>;
   let useCase: RegisterUser;
 
   beforeEach(() => {
-    userDAO = {
-      create: jest.fn(),
-      updateSelfProfile: jest.fn(),
-      delete: jest.fn(),
-      findById: jest.fn(),
-      findByEmail: jest.fn(),
-      findAll: jest.fn(),
-      toggleBanUser: jest.fn(),
-      unbanUser: jest.fn(),
-      getUserScores: jest.fn(),
-      setUserScores: jest.fn(),
-      getUserSubmissions: jest.fn(),
-      getLast5Submissions: jest.fn(),
-      viewProfile: jest.fn(),
-      toggleEmailNotifications: jest.fn(),
-      updateUser: jest.fn(),
-    } as unknown as MockUserDAO;
-
-    validator = {
-      validate: jest.fn(),
-    } as unknown as MockValidator;
-
-    useCase = new RegisterUser(userDAO, validator);
+    create = jest.fn<IUserDAO['create']>();
+    validate = jest.fn<IValidator<Payload>['validate']>();
+    useCase = new RegisterUser({ create } as unknown as IUserDAO, { validate });
   });
 
   describe('successful registration', () => {
-    it('creates a user and returns the persisted record', async () => {
-      validator.validate.mockReturnValueOnce({
-        success: true,
-        data: VALID_PAYLOAD,
+    it.each([
+      ['explicit false settings', payload, 'Ada', 'Lovelace', false],
+      ['verified admin', { ...payload, role: 'admin', email_verified: true, email_notifications_enabled: true }, 'Ada', 'Lovelace', true],
+      ['missing optional fields', { ...payload, first_name: undefined, last_name: undefined, email_notifications_enabled: undefined }, 'Johney', '', true],
+      ['omitted last name and disabled notifications', { ...payload, last_name: undefined }, 'Ada', '', false],
+      ['empty names', { ...payload, first_name: '', last_name: '' }, '', '', false],
+    ] as const)('persists validated data and initializes scores for %s', async (_label, data, first, last, notifications) => {
+      // Arrange
+      const input = { ...data, email: ' NEWUSER@example.com ' };
+      const persisted = Object.assign(new User(), data);
+      validate.mockReturnValueOnce({ success: true, data });
+      create.mockResolvedValueOnce(persisted);
+
+      // Act
+      const result = await useCase.call(input);
+
+      // Assert
+      expect(validate).toHaveBeenCalledTimes(1);
+      expect(validate).toHaveBeenCalledWith(input);
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(validate.mock.invocationCallOrder[0]!).toBeLessThan(create.mock.invocationCallOrder[0]!);
+      expect(create).toHaveBeenCalledWith({
+        ...data,
+        first_name: first,
+        last_name: last,
+        email_notifications_enabled: notifications,
+        banned: false,
+        scores: {
+          initial_elo_rating: 1500, elo_rating: 1500, topic_ratings: {},
+          approaches_score: 0, edge_case_score: 0, consistency_score: 0, total_score: 0, days_logged_in: [],
+        },
       });
-      userDAO.findByEmail.mockResolvedValueOnce(null);
-      const persistedUser = buildPersistedUser();
-      userDAO.create.mockResolvedValueOnce(persistedUser);
-
-      const result = await useCase.call(VALID_PAYLOAD);
-
-      expect(validator.validate).toHaveBeenCalledWith(VALID_PAYLOAD);
-      expect(userDAO.findByEmail).toHaveBeenCalledWith(VALID_PAYLOAD.email);
-      expect(userDAO.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          id: VALID_PAYLOAD.id,
-          email: VALID_PAYLOAD.email,
-          first_name: VALID_PAYLOAD.first_name,
-          last_name: VALID_PAYLOAD.last_name,
-          created_at: VALID_PAYLOAD.created_at,
-          email_verified: VALID_PAYLOAD.email_verified,
-          email_notifications_enabled: true,
-          role: 'user',
-          banned: false,
-        }),
-      );
-      expect(result).toBe(persistedUser);
-    });
-
-    it('applies defaults for missing optional fields before persistence', async () => {
-      const payload = {
-        ...VALID_PAYLOAD,
-        last_name: undefined,
-        email_notifications_enabled: false,
-      };
-
-      validator.validate.mockReturnValueOnce({
-        success: true,
-        data: payload,
-      });
-      userDAO.findByEmail.mockResolvedValueOnce(null);
-      const persistedUser = buildPersistedUser({
-        last_name: 'Doey',
-        email_notifications_enabled: true,
-      });
-      userDAO.create.mockResolvedValueOnce(persistedUser);
-
-      const result = await useCase.call(payload);
-
-      expect(userDAO.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          first_name: VALID_PAYLOAD.first_name,
-          last_name: 'Doey',
-          email_notifications_enabled: true,
-        }),
-      );
-      expect(result).toBe(persistedUser);
+      expect(result).toBe(persisted);
     });
   });
 
   describe('validation', () => {
-    it('wraps a validator crash in an InternalServerError', async () => {
-      validator.validate.mockImplementation(() => {
-        throw new Error('validator crashed');
+    it.each([new Error('validator crashed'), 'validator crashed'])('wraps a validator failure %p', async (error) => {
+      // Arrange
+      validate.mockImplementationOnce(() => { throw error; });
+
+      // Act
+      const pending = useCase.call(payload);
+
+      // Assert
+      await expect(pending).rejects.toMatchObject({
+        name: 'InternalServerError', message: 'User Input Validation Function Failed', httpStatusCode: 500,
       });
-
-      await expect(useCase.call(VALID_PAYLOAD)).rejects.toMatchObject(
-        new InternalServerError('User Input Validation Function Failed') as never,
-      );
-
-      expect(userDAO.findByEmail).not.toHaveBeenCalled();
-      expect(userDAO.create).not.toHaveBeenCalled();
+      expect(create).not.toHaveBeenCalled();
     });
 
-    it('throws ValidationError when validation fails with details', async () => {
-      const validationErrors = [
-        { field: 'email', message: 'invalid email' },
-        { field: 'id', message: 'id is required' },
-      ];
+    it.each<[string, boolean, { field: string; message: string }[] | undefined]>([
+      ['invalid fields', false, [{ field: 'email', message: 'invalid email' }, { field: 'id', message: 'id is required' }]],
+      ['failure without details', false, undefined],
+      ['success without data', true, undefined],
+    ])('rejects %s', async (_label, success, errors) => {
+      // Arrange
+      validate.mockReturnValueOnce(errors ? { success, errors } : { success });
 
-      validator.validate.mockReturnValueOnce({
-        success: false,
-        errors: validationErrors,
+      // Act
+      const pending = useCase.call(payload);
+
+      // Assert
+      await expect(pending).rejects.toMatchObject({
+        name: 'ValidationError', message: 'Invalid user registration data', httpStatusCode: 400, details: errors,
       });
-
-      await expect(useCase.call(VALID_PAYLOAD)).rejects.toMatchObject(
-        new ValidationError('Invalid user registration data', validationErrors) as never,
-      );
-
-      expect(userDAO.findByEmail).not.toHaveBeenCalled();
-      expect(userDAO.create).not.toHaveBeenCalled();
-    });
-
-    it('throws ValidationError when validation succeeds without data', async () => {
-      validator.validate.mockReturnValueOnce({
-        success: true,
-        data: undefined,
-      });
-
-      await expect(useCase.call(VALID_PAYLOAD)).rejects.toMatchObject(
-        new ValidationError('Invalid user registration data') as never,
-      );
-
-      expect(userDAO.findByEmail).not.toHaveBeenCalled();
-      expect(userDAO.create).not.toHaveBeenCalled();
+      expect(create).not.toHaveBeenCalled();
     });
   });
 
-  describe('duplicate email', () => {
-    it('rejects when the email already exists', async () => {
-      validator.validate.mockReturnValueOnce({
-        success: true,
-        data: VALID_PAYLOAD,
+  describe('DAO failures', () => {
+    it.each([
+      Object.assign(new Error('duplicate email'), { code: '23505' }),
+      new Error('database unavailable'),
+      'database failure',
+    ])('wraps creation failure %p and keeps the cause', async (originalError) => {
+      // Arrange
+      validate.mockReturnValueOnce({ success: true, data: payload });
+      create.mockRejectedValueOnce(originalError);
+
+      // Act
+      const pending = useCase.call(payload);
+
+      // Assert
+      await expect(pending).rejects.toMatchObject({
+        name: 'InternalServerError', message: 'Error in creating user', httpStatusCode: 500, originalError,
       });
-      userDAO.findByEmail.mockResolvedValueOnce(buildPersistedUser());
-
-      await expect(useCase.call(VALID_PAYLOAD)).rejects.toMatchObject(
-        new ValidationError('Email is already in use', [
-          { field: 'email', message: 'Email is already in use' },
-        ]) as never,
-      );
-
-      expect(userDAO.create).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('dao failures', () => {
-    it('wraps a findByEmail failure in an InternalServerError', async () => {
-      validator.validate.mockReturnValueOnce({
-        success: true,
-        data: VALID_PAYLOAD,
-      });
-      userDAO.findByEmail.mockRejectedValueOnce(new Error('db unavailable'));
-
-      await expect(useCase.call(VALID_PAYLOAD)).rejects.toMatchObject(
-        new InternalServerError('Failed to check if user already exists') as never,
-      );
-
-      expect(userDAO.create).not.toHaveBeenCalled();
-    });
-
-    it('wraps a create failure in an InternalServerError', async () => {
-      validator.validate.mockReturnValueOnce({
-        success: true,
-        data: VALID_PAYLOAD,
-      });
-      userDAO.findByEmail.mockResolvedValueOnce(null);
-      userDAO.create.mockRejectedValueOnce(new Error('insert failed'));
-
-      await expect(useCase.call(VALID_PAYLOAD)).rejects.toMatchObject(
-        new InternalServerError('Error in creating user') as never,
-      );
+      expect(create).toHaveBeenCalledTimes(1);
     });
   });
 });

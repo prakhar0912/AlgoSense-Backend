@@ -162,7 +162,8 @@ export const worker = new Worker(
 
     let edgeCaseScore = 100
     if (max !== 0 && !Number.isNaN(earned) && !Number.isNaN(max)) {
-      edgeCaseScore = Math.ceil((earned / max) * 100)
+      let percentage = (earned / max) * 100
+      edgeCaseScore = Math.ceil(Number(percentage.toFixed(10)))
     }
 
     const finalApproachScore = weights.approachScoreWeights[data['user_explanation_rating'] as keyof typeof weights.approachScoreWeights]

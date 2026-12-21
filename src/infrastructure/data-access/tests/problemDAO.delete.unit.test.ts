@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals"
-import type { PoolClient } from "pg"
+import { mockDb } from "./mockDb.js"
 import type { IProblemDAO } from "../../../interfaces/problem/problemDAO.js"
 
 await jest.unstable_mockModule("../client.js", () => ({
@@ -7,20 +7,20 @@ await jest.unstable_mockModule("../client.js", () => ({
 }))
 
 const { default: ProblemDAO } = await import("../problemDAO.js")
-type DbClient = Pick<PoolClient, "query">
 
 describe("ProblemDAO.delete", () => {
-  let query: jest.MockedFunction<DbClient["query"]>
+  let query: ReturnType<typeof mockDb>["query"]
   let dao: IProblemDAO
 
   beforeEach(() => {
-    query = jest.fn<DbClient["query"]>()
-    dao = new ProblemDAO({ query })
+    const db = mockDb()
+    query = db.query
+    dao = new ProblemDAO(db.client)
   })
 
   it("soft-deletes an active row and returns its identity in the same SQL statement", async () => {
     const id = "8deea521-9764-466f-922d-8fe590fe1861"
-    query.mockResolvedValueOnce({ rows: [{ id, slug: "two-sum" }], rowCount: 1 } as never)
+    query.mockResolvedValueOnce({ rows: [{ id, slug: "two-sum" }], rowCount: 1 })
     const before = Date.now()
 
     await expect(dao.delete(id)).resolves.toEqual({ id, slug: "two-sum", success: true })
@@ -39,7 +39,7 @@ describe("ProblemDAO.delete", () => {
 
   it("returns an explicit failed result when no active row matches", async () => {
     const id = "8deea521-9764-466f-922d-8fe590fe1861"
-    query.mockResolvedValueOnce({ rows: [], rowCount: 0 } as never)
+    query.mockResolvedValueOnce({ rows: [], rowCount: 0 })
 
     await expect(dao.delete(id)).resolves.toEqual({ id, slug: "", success: false })
     expect(query).toHaveBeenCalledTimes(1)

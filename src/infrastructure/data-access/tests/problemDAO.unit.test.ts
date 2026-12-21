@@ -1,20 +1,14 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals"
-import type { PoolClient, QueryResultRow } from "pg"
+import type { QueryResultRow } from "pg"
+import { mockDb } from "./mockDb.js"
 
 import { Problem } from "../../../entities/index.js"
 
-const mockedClient = {
-  query: jest.fn(),
-  release: jest.fn(),
-}
-
 await jest.unstable_mockModule("../client.js", () => ({
-  default: mockedClient,
+  default: { query: jest.fn() },
 }))
 
 const { default: ProblemDAO } = await import("../problemDAO.js")
-
-type DbClient = Pick<PoolClient, "query">
 
 type ProblemApproach = Problem["approaches"][number]
 
@@ -47,7 +41,7 @@ type PublicProblemRow = QueryResultRow & {
   difficulty: number | string
 }
 
-type ProblemInsertPayload = Omit<Problem, "id">
+type ProblemInsertPayload = Omit<Problem, "id" | "deleted_at">
 
 function buildApproach(overrides: Partial<ProblemApproach> = {}): ProblemApproach {
   return {
@@ -66,6 +60,7 @@ function buildApproach(overrides: Partial<ProblemApproach> = {}): ProblemApproac
 function buildProblemRow(overrides: Partial<ProblemRow> = {}): ProblemRow {
   return {
     id: "problem-123",
+    deleted_at: null,
     title: "Two Sum",
     description: "Find two numbers that add up to a target value.",
     rating: 4.5,
@@ -84,6 +79,7 @@ function buildProblemRow(overrides: Partial<ProblemRow> = {}): ProblemRow {
 function buildProblem(overrides: Partial<Problem> = {}): Problem {
   return Object.assign(new Problem(), {
     id: "problem-123",
+    deleted_at: null,
     title: "Two Sum",
     description: "Find two numbers that add up to a target value.",
     rating: 4.5,
@@ -102,6 +98,7 @@ function buildProblem(overrides: Partial<Problem> = {}): Problem {
 function buildPublicProblem(overrides: Partial<PublicProblem> = {}): PublicProblem {
   return {
     id: "problem-123",
+    deleted_at: null,
     title: "Two Sum",
     description: "Find two numbers that add up to a target value.",
     rating: 4.5,
@@ -117,6 +114,7 @@ function buildPublicProblem(overrides: Partial<PublicProblem> = {}): PublicProbl
 function buildPublicProblemRow(overrides: Partial<PublicProblemRow> = {}): PublicProblemRow {
   return {
     id: "problem-123",
+    deleted_at: null,
     title: "Two Sum",
     description: "Find two numbers that add up to a target value.",
     rating: 4.5,
@@ -130,16 +128,13 @@ function buildPublicProblemRow(overrides: Partial<PublicProblemRow> = {}): Publi
 }
 
 describe("ProblemDAO unit", () => {
-  let query: jest.MockedFunction<DbClient["query"]>
-  let db: DbClient
-  let dao: ProblemDAO
+  let query: ReturnType<typeof mockDb>["query"]
+  let dao: InstanceType<typeof ProblemDAO>
 
   beforeEach(() => {
-    query = jest.fn() as jest.MockedFunction<DbClient["query"]>
-    db = { query }
-    dao = new ProblemDAO(db)
-    mockedClient.query.mockReset()
-    mockedClient.release.mockReset()
+    const db = mockDb()
+    query = db.query
+    dao = new ProblemDAO(db.client)
   })
 
   it("creates a problem without supplying an id column and returns the persisted entity", async () => {
@@ -161,7 +156,7 @@ describe("ProblemDAO unit", () => {
     query.mockResolvedValueOnce({
       rows: [persistedRow],
       rowCount: 1,
-    } as never)
+    })
 
     const result = await dao.create(payload)
 
@@ -189,6 +184,7 @@ describe("ProblemDAO unit", () => {
       payload.difficulty,
       payload.approaches,
       payload.evaluation_criteria,
+      null,
     ])
     expect(result).toEqual(buildProblem())
   })
@@ -213,7 +209,7 @@ describe("ProblemDAO unit", () => {
     query.mockResolvedValueOnce({
       rows: [persistedRow],
       rowCount: 1,
-    } as never)
+    })
 
     const result = await dao.create(payload)
 
@@ -237,6 +233,7 @@ describe("ProblemDAO unit", () => {
       payload.difficulty,
       payload.approaches,
       payload.evaluation_criteria,
+      null,
     ])
     expect(result).toEqual(buildProblem({
       similar_problems: [],
@@ -259,7 +256,7 @@ describe("ProblemDAO unit", () => {
     }
     const originalError = new Error("database unavailable")
 
-    query.mockRejectedValueOnce(originalError as never)
+    query.mockRejectedValueOnce(originalError)
 
     await expect(dao.create(payload)).rejects.toBe(originalError)
   })
@@ -268,14 +265,14 @@ describe("ProblemDAO unit", () => {
     query.mockResolvedValueOnce({
       rows: [],
       rowCount: 0,
-    } as never)
+    })
 
     await expect(dao.findById("missing-problem")).resolves.toBeNull()
 
     query.mockResolvedValueOnce({
       rows: [],
       rowCount: 0,
-    } as never)
+    })
 
     await expect(dao.findByName("missing-problem")).resolves.toBeNull()
   })
@@ -297,13 +294,13 @@ describe("ProblemDAO unit", () => {
     query.mockResolvedValueOnce({
       rows: [secondRow, firstRow],
       rowCount: 2,
-    } as never)
+    })
 
     const result = await dao.listForUser({
       difficulty: "medium",
-      slug: "alpha",
-      similar_problems: ["alpha-similar-1", "alpha-similar-2"],
-    })
+      primary_topics: "hashTable",
+      secondary_topics: "array",
+    }, 1, 10)
 
     expect(query).toHaveBeenCalledTimes(1)
     const call = query.mock.calls[0]
@@ -318,14 +315,15 @@ describe("ProblemDAO unit", () => {
     expect(sql).not.toContain("approaches")
     expect(sql).not.toContain("evaluation_criteria")
     expect(sql).toContain("difficulty IS NOT DISTINCT FROM $1::difficulty_enum")
-    expect(sql).toContain("slug IS NOT DISTINCT FROM $2")
-    expect(sql).toContain("similar_problems IS NOT DISTINCT FROM $3::varchar[]")
+    expect(sql).toContain("WHERE deleted_at IS NULL")
+    expect(sql).toContain("primary_topics @> $2::varchar[]")
+    expect(sql).toContain("secondary_topics @> $3::varchar[]")
     expect(sql).toContain("LIMIT $4")
     expect(sql).toContain("OFFSET $5")
     expect(params).toEqual([
       "medium",
-      "alpha",
-      ["alpha-similar-1", "alpha-similar-2"],
+      ["hashTable"],
+      ["array"],
       10,
       0,
     ])
@@ -364,7 +362,7 @@ describe("ProblemDAO unit", () => {
     query.mockResolvedValueOnce({
       rows: [row],
       rowCount: 1,
-    } as never)
+    })
 
     const result = await dao.findByIdForUsers("problem-456")
 
@@ -375,7 +373,7 @@ describe("ProblemDAO unit", () => {
     }
 
     const [sql, params] = call
-    expect(sql).toContain("SELECT id, title, description, rating, slug, primary_topics, secondary_topics, similar_problems, difficulty FROM problems WHERE id = $1 LIMIT 1")
+    expect(sql).toContain("SELECT id, title, description, rating, slug, primary_topics, secondary_topics, similar_problems, difficulty, deleted_at FROM problems WHERE id = $1 AND deleted_at IS NULL LIMIT 1")
     expect(params).toEqual(["problem-456"])
     expect(result).toEqual(buildPublicProblem({
       id: "problem-456",
@@ -389,7 +387,7 @@ describe("ProblemDAO unit", () => {
     query.mockResolvedValueOnce({
       rows: [],
       rowCount: 0,
-    } as never)
+    })
 
     await expect(dao.findByIdForUsers("missing-problem")).resolves.toBeNull()
   })
@@ -404,7 +402,7 @@ describe("ProblemDAO unit", () => {
     query.mockResolvedValueOnce({
       rows: [row],
       rowCount: 1,
-    } as never)
+    })
 
     const result = await dao.findBySlugForUsers("public-beta")
 
@@ -415,7 +413,7 @@ describe("ProblemDAO unit", () => {
     }
 
     const [sql, params] = call
-    expect(sql).toContain("SELECT id, title, description, rating, slug, primary_topics, secondary_topics, similar_problems, difficulty FROM problems WHERE slug = $1 LIMIT 1")
+    expect(sql).toContain("SELECT id, title, description, rating, slug, primary_topics, secondary_topics, similar_problems, difficulty, deleted_at FROM problems WHERE slug = $1 AND deleted_at IS NULL LIMIT 1")
     expect(params).toEqual(["public-beta"])
     expect(result).toEqual(buildPublicProblem({
       id: "problem-789",
@@ -429,13 +427,13 @@ describe("ProblemDAO unit", () => {
     query.mockResolvedValueOnce({
       rows: [],
       rowCount: 0,
-    } as never)
+    })
 
     await expect(dao.findBySlugForUsers("missing-slug")).resolves.toBeNull()
   })
 
-  it("returns a public problem by slug with the same public projection as the user lookup", async () => {
-    const row = buildPublicProblemRow({
+  it("returns the full problem for an administrative slug lookup", async () => {
+    const row = buildProblemRow({
       id: "problem-321",
       title: "Public Gamma",
       slug: "public-gamma",
@@ -444,7 +442,7 @@ describe("ProblemDAO unit", () => {
     query.mockResolvedValueOnce({
       rows: [row],
       rowCount: 1,
-    } as never)
+    })
 
     const result = await dao.findBySlug("public-gamma")
 
@@ -455,21 +453,21 @@ describe("ProblemDAO unit", () => {
     }
 
     const [sql, params] = call
-    expect(sql).toContain("SELECT id, title, description, rating, slug, primary_topics, secondary_topics, similar_problems, difficulty FROM problems WHERE slug = $1 LIMIT 1")
+    expect(sql).toContain("FROM problems WHERE slug = $1 LIMIT 1")
     expect(params).toEqual(["public-gamma"])
-    expect(result).toEqual(buildPublicProblem({
+    expect(result).toEqual(buildProblem({
       id: "problem-321",
       title: "Public Gamma",
       slug: "public-gamma",
     }))
-    expect(result).not.toHaveProperty("hints")
-    expect(result).not.toHaveProperty("approaches")
-    expect(result).not.toHaveProperty("evaluation_criteria")
+    expect(sql).toContain("hints")
+    expect(sql).toContain("approaches")
+    expect(sql).toContain("evaluation_criteria")
 
     query.mockResolvedValueOnce({
       rows: [],
       rowCount: 0,
-    } as never)
+    })
 
     await expect(dao.findBySlug("missing-slug")).resolves.toBeNull()
   })
@@ -491,7 +489,7 @@ describe("ProblemDAO unit", () => {
     query.mockResolvedValueOnce({
       rows: [secondRow, firstRow],
       rowCount: 2,
-    } as never)
+    })
 
     const result = await dao.list({
       difficulty: "medium",
@@ -582,7 +580,7 @@ describe("ProblemDAO unit", () => {
     query.mockResolvedValueOnce({
       rows: [{ ...updatedRow, old_slug: "two-sum" }],
       rowCount: 1,
-    } as never)
+    })
 
     const result = await dao.update("problem-123", payload)
 
@@ -639,7 +637,7 @@ describe("ProblemDAO unit", () => {
     query.mockResolvedValueOnce({
       rows: [],
       rowCount: 0,
-    } as never)
+    })
 
     await expect(dao.update("missing-problem", {
       title: "Missing",
@@ -652,7 +650,7 @@ describe("ProblemDAO unit", () => {
     query.mockResolvedValueOnce({
       rows: [{ ...row, old_slug: row.slug }],
       rowCount: 1,
-    } as never)
+    })
 
     const result = await dao.update(row.id, { title: row.title })
 
@@ -668,7 +666,7 @@ describe("ProblemDAO unit", () => {
 
   it.each([{}, { id: "ignored-id" }])("returns the existing problem and slug for a no-op payload %j", async (payload) => {
     const row = buildProblemRow()
-    query.mockResolvedValueOnce({ rows: [row], rowCount: 1 } as never)
+    query.mockResolvedValueOnce({ rows: [row], rowCount: 1 })
 
     const result = await dao.update(row.id, payload)
 
@@ -682,7 +680,7 @@ describe("ProblemDAO unit", () => {
   })
 
   it("rejects an empty update when the existing problem cannot be found", async () => {
-    query.mockResolvedValueOnce({ rows: [], rowCount: 0 } as never)
+    query.mockResolvedValueOnce({ rows: [], rowCount: 0 })
 
     await expect(dao.update("missing-problem", {})).rejects.toThrow(
       "Nothing to update, but couldn't find problem",
@@ -702,11 +700,11 @@ describe("ProblemDAO unit", () => {
       .mockResolvedValueOnce({
         rows: [{ id: "problem-123", slug: "two-sum" }],
         rowCount: 1,
-      } as never)
+      })
       .mockResolvedValueOnce({
         rows: [],
         rowCount: 0,
-      } as never)
+      })
 
     await expect(dao.delete("problem-123")).resolves.toEqual({ id: "problem-123", slug: "two-sum", success: true })
     await expect(dao.delete("missing-problem")).resolves.toEqual({ id: "missing-problem", slug: "", success: false })

@@ -2,8 +2,7 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 import { Problem } from '../../../entities/index.js';
 import { InternalServerError, ValidationError } from '../../../errors/index.js';
-import type IPaginated from '../../../interfaces/paginated.js';
-import type IProblemDAO from '../../../interfaces/problem/problemDAO.js';
+import type { IPaginated, IProblemCAO, IProblemDAO } from '../../../interfaces/index.js';
 import ListProblemsForUser from '../listProblems.js';
 
 type PublicProblem = Omit<Problem, 'approaches' | 'hints' | 'evaluation_criteria'>;
@@ -15,6 +14,7 @@ function createProblem(overrides: Partial<Problem> = {}): Problem {
     description: 'Find two numbers that add up to a target value.',
     rating: 4.5,
     slug: 'two-sum',
+    deleted_at: null,
     hints: ['Try using a map'],
     primary_topics: ['hashTable'],
     secondary_topics: ['array'],
@@ -49,14 +49,19 @@ describe('ListProblemsForUser', () => {
   let listForUser: jest.MockedFunction<IProblemDAO['listForUser']>;
   let listProblemsForUser: ListProblemsForUser;
 
+  let getList: jest.MockedFunction<IProblemCAO['getList']>;
+  let putList: jest.MockedFunction<IProblemCAO['putList']>;
+
   beforeEach(() => {
+    getList = jest.fn<IProblemCAO['getList']>().mockResolvedValue({ value: undefined, token: 'generation' });
+    putList = jest.fn<IProblemCAO['putList']>().mockResolvedValue(true);
     listForUser = jest.fn<IProblemDAO['listForUser']>();
 
     const problemDAO = {
       listForUser,
     } as unknown as IProblemDAO;
 
-    listProblemsForUser = new ListProblemsForUser(problemDAO);
+    listProblemsForUser = new ListProblemsForUser(problemDAO, { getList, putList } as unknown as IProblemCAO);
   });
 
   it('returns paginated public problems with default filters and pagination', async () => {
@@ -84,13 +89,44 @@ describe('ListProblemsForUser', () => {
     expect(result.data[0]).not.toHaveProperty('evaluation_criteria');
   });
 
+  it('returns a cached page without reading or filling it again', async () => {
+    // Arrange
+    const cached = createPaginatedProblems([], 1, 10);
+    getList.mockResolvedValueOnce({ value: cached, token: 'hit' });
+
+    // Act
+    const result = await listProblemsForUser.call();
+
+    // Assert
+    expect(result).toBe(cached);
+    expect(getList).toHaveBeenCalledWith({}, 1, 10);
+    expect(listForUser).not.toHaveBeenCalled();
+    expect(putList).not.toHaveBeenCalled();
+  });
+
+  it.each(['read', 'write', 'stale token'])('returns the database page on cache %s failure', async (failure) => {
+    // Arrange
+    const page = createPaginatedProblems([], 1, 10);
+    listForUser.mockResolvedValueOnce(page);
+    if (failure === 'read') getList.mockRejectedValueOnce(new Error('offline'));
+    if (failure === 'write') putList.mockRejectedValueOnce(new Error('offline'));
+    if (failure === 'stale token') putList.mockResolvedValueOnce(false);
+
+    // Act
+    const result = await listProblemsForUser.call();
+
+    // Assert
+    expect(result).toBe(page);
+    expect(listForUser).toHaveBeenCalledWith({}, 1, 10);
+    expect(putList).toHaveBeenCalledTimes(failure === 'read' ? 0 : 1);
+  });
+
   it('forwards supplied filters and explicit pagination to the DAO', async () => {
     // Arrange
     const filters = {
-      title: 'Alpha',
-      slug: 'alpha',
+      primary_topics: 'array',
       difficulty: 'medium' as const,
-      similar_problems: ['two-sum-ii'],
+      secondary_topics: 'hashTable',
     };
     const expected = createPaginatedProblems(
       [createPublicProblem({ id: 'problem-7', title: 'Alpha', slug: 'alpha' })],
@@ -104,7 +140,9 @@ describe('ListProblemsForUser', () => {
 
     // Assert
     expect(listForUser).toHaveBeenCalledTimes(1);
+    expect(getList).toHaveBeenCalledWith(filters, 3, 25);
     expect(listForUser).toHaveBeenCalledWith(filters, 3, 25);
+    expect(putList).toHaveBeenCalledWith(filters, 3, 25, expected, 'generation');
     expect(result).toBe(expected);
   });
 
@@ -145,12 +183,14 @@ describe('ListProblemsForUser', () => {
       message: 'Page and perPage must be positive whole integers',
       httpStatusCode: 400,
     });
+    expect(getList).not.toHaveBeenCalled();
     expect(listForUser).not.toHaveBeenCalled();
+    expect(putList).not.toHaveBeenCalled();
   });
 
   it('wraps DAO Error rejections in an InternalServerError', async () => {
     // Arrange
-    const filters = { difficulty: 'hard' as const, slug: 'graph-paths' };
+    const filters = { difficulty: 'hard' as const, primary_topics: 'graph' };
     listForUser.mockRejectedValueOnce(new Error('database unavailable'));
 
     // Act
@@ -169,7 +209,7 @@ describe('ListProblemsForUser', () => {
 
   it('wraps non-Error DAO rejections in an InternalServerError', async () => {
     // Arrange
-    const filters = { title: 'Beta' };
+    const filters = { secondary_topics: 'math' };
     listForUser.mockRejectedValueOnce('raw rejection' as never);
 
     // Act

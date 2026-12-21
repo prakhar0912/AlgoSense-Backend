@@ -1,10 +1,9 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
-import Problem from '../../../entities/problem.js';
+import { Problem } from '../../../entities/index.js';
 import InternalServerError from '../../../errors/internalServerError.js';
 import { ValidationError } from '../../../errors/index.js';
-import type IProblemDAO from '../../../interfaces/problem/problemDAO.js';
-import type IValidator from '../../../interfaces/validator.js';
+import type { IProblemCAO, IProblemDAO, IValidator } from '../../../interfaces/index.js';
 import UpdateProblem from '../updateProblem.js';
 
 type ProblemPayload = Partial<Problem>;
@@ -13,8 +12,9 @@ function createProblemPayload(overrides: ProblemPayload = {}): ProblemPayload {
   return {
     title: 'Sample Problem',
     description: 'Solve the sample problem',
-    testCases: ['input -> output'],
-    difficulty: 1,
+    slug: 'sample-problem',
+    rating: 1200,
+    difficulty: 'easy',
     approaches: [
       {
         type: 'two pointers',
@@ -25,7 +25,7 @@ function createProblemPayload(overrides: ProblemPayload = {}): ProblemPayload {
         steps: ['Initialize pointers', 'Move pointers toward each other'],
         explanation: 'A simple linear scan with two moving pointers.',
         edge_cases: [
-          { case: 'empty array', importance: 10 },
+          { case: 'empty array', importance: 'critical' },
         ],
       },
     ],
@@ -39,8 +39,14 @@ function createProblem(overrides: Partial<Problem> = {}): Problem {
     id: 'problem-123',
     title: 'Sample Problem',
     description: 'Solve the sample problem',
-    testCases: ['input -> output'],
-    difficulty: 1 as const,
+    slug: 'sample-problem',
+    rating: 1200,
+    difficulty: 'easy' as const,
+    hints: [],
+    primary_topics: [],
+    secondary_topics: [],
+    similar_problems: [],
+    deleted_at: null,
     approaches: [],
     evaluation_criteria: ['Correctness'],
     ...overrides,
@@ -52,6 +58,7 @@ describe('UpdateProblem', () => {
   let validateProblem: jest.MockedFunction<IValidator<Problem>['validate']>;
   let problemDAO: IProblemDAO;
   let validator: IValidator<Problem>;
+  let invalidateProblem: jest.MockedFunction<IProblemCAO['invalidateProblem']>;
   let updateProblem: UpdateProblem;
 
   beforeEach(() => {
@@ -59,7 +66,8 @@ describe('UpdateProblem', () => {
     validateProblem = jest.fn<IValidator<Problem>['validate']>();
     problemDAO = { update } as unknown as IProblemDAO;
     validator = { validate: validateProblem } as unknown as IValidator<Problem>;
-    updateProblem = new UpdateProblem(problemDAO, validator);
+    invalidateProblem = jest.fn<IProblemCAO['invalidateProblem']>().mockResolvedValue(undefined);
+    updateProblem = new UpdateProblem(problemDAO, validator, { invalidateProblem } as unknown as IProblemCAO);
   });
 
   describe('successful update', () => {
@@ -72,7 +80,7 @@ describe('UpdateProblem', () => {
         success: true,
         data: validatedProblem,
       });
-      update.mockResolvedValueOnce(validatedProblem);
+      update.mockResolvedValueOnce({ problem: validatedProblem, oldSlug: 'old-slug' });
 
       // Act
       const result = await updateProblem.call(problemId, payload);
@@ -83,23 +91,20 @@ describe('UpdateProblem', () => {
       expect(update).toHaveBeenCalledTimes(1);
       expect(update).toHaveBeenCalledWith(problemId, validatedProblem);
       expect(result).toBe(validatedProblem);
+      expect(invalidateProblem).toHaveBeenCalledTimes(1);
+      expect(invalidateProblem).toHaveBeenCalledWith(validatedProblem.id, 'old-slug', validatedProblem.slug);
     });
 
-    it.each([
-      ['difficulty 1', 1],
-      ['difficulty 2.5', 2.5],
-      ['difficulty 6', 6],
-      ['difficulty 7', 7],
-    ])('accepts %s in the payload', async (_label, difficulty) => {
+    it.each(['easy', 'medium', 'hard', 'expert'] as const)('accepts difficulty %s', async (difficulty) => {
       // Arrange
       const problemId = 'problem-123';
       const payload = createProblemPayload({ difficulty });
-      const validatedProblem = createProblem({ id: problemId, difficulty: difficulty as Problem['difficulty'] });
+      const validatedProblem = createProblem({ id: problemId, difficulty });
       validateProblem.mockReturnValueOnce({
         success: true,
         data: validatedProblem,
       });
-      update.mockResolvedValueOnce(validatedProblem);
+      update.mockResolvedValueOnce({ problem: validatedProblem, oldSlug: 'old-slug' });
 
       // Act
       const result = await updateProblem.call(problemId, payload);
@@ -108,6 +113,30 @@ describe('UpdateProblem', () => {
       expect(validateProblem).toHaveBeenCalledWith(payload);
       expect(update).toHaveBeenCalledWith(problemId, validatedProblem);
       expect(result).toBe(validatedProblem);
+      expect(invalidateProblem).toHaveBeenCalledTimes(1);
+      expect(invalidateProblem).toHaveBeenCalledWith(validatedProblem.id, 'old-slug', validatedProblem.slug);
+    });
+
+    it.each(['missing old slug', 'cache failure'])('keeps the saved problem on %s', async (scenario) => {
+      // Arrange
+      const problem = createProblem();
+      const payload = { slug: problem.slug };
+      const oldSlug = scenario === 'missing old slug' ? '' : 'previous-slug';
+      validateProblem.mockReturnValueOnce({ success: true, data: problem });
+      update.mockResolvedValueOnce({ problem, oldSlug });
+      invalidateProblem.mockRejectedValueOnce(new Error('Redis unavailable'));
+
+      // Act
+      const result = await updateProblem.call(problem.id, payload);
+
+      // Assert
+      expect(result).toBe(problem);
+      expect(update).toHaveBeenCalledWith(problem.id, problem);
+      if (oldSlug) {
+        expect(invalidateProblem).toHaveBeenCalledWith(problem.id, oldSlug, problem.slug);
+      } else {
+        expect(invalidateProblem).not.toHaveBeenCalled();
+      }
     });
 
     it('forwards a payload with an omitted primary_technique in an approach', async () => {
@@ -122,7 +151,7 @@ describe('UpdateProblem', () => {
             req_or_constraints: 'String input',
             steps: ['Build table', 'Fill table'],
             explanation: 'Use overlapping subproblems.',
-            edge_cases: [{ case: 'empty string', importance: 5 }],
+            edge_cases: [{ case: 'empty string', importance: 'medium' }],
           },
         ],
       });
@@ -131,7 +160,7 @@ describe('UpdateProblem', () => {
         success: true,
         data: validatedProblem,
       });
-      update.mockResolvedValueOnce(validatedProblem);
+      update.mockResolvedValueOnce({ problem: validatedProblem, oldSlug: 'old-slug' });
 
       // Act
       const result = await updateProblem.call(problemId, payload);
@@ -140,6 +169,8 @@ describe('UpdateProblem', () => {
       expect(validateProblem).toHaveBeenCalledWith(payload);
       expect(update).toHaveBeenCalledWith(problemId, validatedProblem);
       expect(result).toBe(validatedProblem);
+      expect(invalidateProblem).toHaveBeenCalledTimes(1);
+      expect(invalidateProblem).toHaveBeenCalledWith(validatedProblem.id, 'old-slug', validatedProblem.slug);
     });
 
     it.each([
@@ -157,7 +188,7 @@ describe('UpdateProblem', () => {
         success: true,
         data: validatedProblem,
       });
-      update.mockResolvedValueOnce(validatedProblem);
+      update.mockResolvedValueOnce({ problem: validatedProblem, oldSlug: 'old-slug' });
 
       // Act
       const result = await updateProblem.call(problemId, payload);
@@ -166,6 +197,8 @@ describe('UpdateProblem', () => {
       expect(validateProblem).toHaveBeenCalledWith(payload);
       expect(update).toHaveBeenCalledWith(problemId, validatedProblem);
       expect(result).toBe(validatedProblem);
+      expect(invalidateProblem).toHaveBeenCalledTimes(1);
+      expect(invalidateProblem).toHaveBeenCalledWith(validatedProblem.id, 'old-slug', validatedProblem.slug);
     });
   });
 
@@ -188,6 +221,7 @@ describe('UpdateProblem', () => {
         originalError,
       });
       expect(update).not.toHaveBeenCalled();
+      expect(invalidateProblem).not.toHaveBeenCalled();
     });
 
     it('wraps a non-Error validator failure in an InternalServerError and preserves the original value', async () => {
@@ -208,13 +242,14 @@ describe('UpdateProblem', () => {
         originalError,
       });
       expect(update).not.toHaveBeenCalled();
+      expect(invalidateProblem).not.toHaveBeenCalled();
     });
 
     it.each([
       ['success false without errors', { success: false }],
       ['success false with errors', {
         success: false,
-        errors: [{ path: ['title'], message: 'title is required' }],
+        errors: [{ field: 'title', message: 'title is required' }],
       }],
       ['success true without data', {
         success: true,
@@ -227,7 +262,7 @@ describe('UpdateProblem', () => {
       ['success true with errors array', {
         success: true,
         data: createProblemPayload(),
-        errors: [{ path: ['difficulty'], message: 'difficulty is invalid' }],
+        errors: [{ field: 'difficulty', message: 'difficulty is invalid' }],
       }],
     ])('throws ValidationError when %s', async (_label, validationResult) => {
       // Arrange
@@ -247,6 +282,7 @@ describe('UpdateProblem', () => {
       expect(validateProblem).toHaveBeenCalledTimes(1);
       expect(validateProblem).toHaveBeenCalledWith(payload);
       expect(update).not.toHaveBeenCalled();
+      expect(invalidateProblem).not.toHaveBeenCalled();
     });
   });
 

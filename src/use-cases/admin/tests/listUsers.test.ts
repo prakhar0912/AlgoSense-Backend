@@ -1,10 +1,9 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
-import User from '../../../entities/user.js';
+import { User } from '../../../entities/index.js';
 import InternalServerError from '../../../errors/internalServerError.js';
 import { ValidationError } from '../../../errors/index.js';
-import type IPaginated from '../../../interfaces/paginated.js';
-import type IUserDAO from '../../../interfaces/user/userDAO.js';
+import type { IPaginated, IUserDAO } from '../../../interfaces/index.js';
 import ListUsers from '../listUsers.js';
 
 function createUser(overrides: Partial<User> = {}): User {
@@ -15,8 +14,8 @@ function createUser(overrides: Partial<User> = {}): User {
     last_name: 'User',
     role: 'user' as const,
     banned: false,
-    scores: null,
-    created_at: new Date('2026-01-01T00:00:00.000Z'),
+    deleted_at: null,
+    created_at: '2026-01-01T00:00:00.000Z',
     last_5_submissions: null,
     email_verified: true,
     email_notifications_enabled: true,
@@ -73,20 +72,39 @@ describe('ListUsers', () => {
       ['banned filter', { banned: true }],
       ['email verified filter', { email_verified: false }],
       ['notifications filter', { email_notifications_enabled: false }],
-      ['created_at filter', { created_at: new Date('2026-01-01T00:00:00.000Z') }],
+      ['created_at filter', { created_at: '2026-01-01T00:00:00.000Z' }],
       ['last_5_submissions filter', { last_5_submissions: [] }],
-      ['scores filter', { scores: null }],
+      ['active users filter', { deleted_at: null }],
+      ['scores filter', { scores: {
+        initial_elo_rating: 1500, elo_rating: 1500, topic_ratings: {}, total_score: 0,
+        approaches_score: 0, edge_case_score: 0, consistency_score: 0, days_logged_in: [],
+      } }],
     ])('forwards %s unchanged to the DAO', async (_label, filters) => {
       // Arrange
       const expected = createPaginatedUsers([createUser()], 2, 25);
       findAll.mockResolvedValueOnce(expected);
 
       // Act
-      const result = await listUsers.call(filters as Partial<User>);
+      const result = await listUsers.call(filters);
 
       // Assert
       expect(findAll).toHaveBeenCalledTimes(1);
       expect(findAll).toHaveBeenCalledWith(filters, 1, 10);
+      expect(result).toBe(expected);
+    });
+
+    it('forwards a runtime null scores filter without changing it', async () => {
+      // Arrange
+      const filters = { scores: null } as unknown as Partial<User>;
+      const expected = createPaginatedUsers([], 1, 10);
+      findAll.mockResolvedValueOnce(expected);
+
+      // Act
+      const result = await listUsers.call(filters);
+
+      // Assert
+      expect(findAll).toHaveBeenCalledWith(filters, 1, 10);
+      expect(findAll.mock.calls[0]![0].scores).toBeNull();
       expect(result).toBe(expected);
     });
 

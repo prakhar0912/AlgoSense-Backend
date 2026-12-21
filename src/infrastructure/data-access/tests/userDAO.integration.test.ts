@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 
 import { ShortSubmission, User, UserScores } from "../../../entities/index.js";
-import client, { pool } from "../client.js";
+import type { PoolClient } from "pg";
+import { pool } from "../client.js";
 import UserDAO from "../userDAO.js";
 
 type TimingMetrics = {
@@ -34,10 +35,9 @@ type ScoreSeed = Pick<
   "approaches_score" | "consistency_score" | "edge_case_score" | "days_logged_in"
 >;
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const suiteStartMs = performance.now();
 const runId = `userdao-${Date.now()}-${randomUUID().slice(0, 8)}`;
-const userDAO = new UserDAO(client);
+let userDAO: UserDAO;
 
 const metrics: TimingMetrics = {
   setupMs: 0,
@@ -100,8 +100,17 @@ async function measure<T>(bucket: number[], action: () => Promise<T>): Promise<T
 function buildExactScores(values: ScoreSeed): UserScores {
   const scores = new UserScores();
   Object.assign(scores, values);
-  scores.total_score = scores.approaches_score + scores.consistency_score + scores.edge_case_score;
+  scores.total_score = 0.45 * scores.approaches_score + 0.20 * scores.consistency_score + 0.35 * scores.edge_case_score;
   return scores;
+}
+
+function expectDefaultScores(scores: User["scores"] | null): void {
+  expect(scores).toBeInstanceOf(UserScores);
+  expect(scores).toMatchObject({
+    initial_elo_rating: 1500, elo_rating: 1500, approaches_score: 0, consistency_score: 0,
+    edge_case_score: 0, total_score: 0, days_logged_in: [],
+  });
+  expectDefaultTopicRatings(scores?.topic_ratings);
 }
 
 function expectDefaultTopicRatings(topicRatings: UserScores["topic_ratings"] | null | undefined): void {
@@ -174,7 +183,11 @@ async function seedUser(user: User): Promise<User> {
   }
 }
 
+let client: PoolClient;
+
 beforeAll(async () => {
+  client = await pool.connect();
+  userDAO = new UserDAO(client);
   await client.query("SELECT 1");
   metrics.setupMs = performance.now() - suiteStartMs;
 });
@@ -244,7 +257,7 @@ afterAll(async () => {
     `[UserDAO integration] update=${formatAverage(metrics.updateMs)} updateSelfProfile=${formatAverage(metrics.updateSelfProfileMs)} updateUser=${formatAverage(metrics.updateUserMs)} delete=${formatAverage(metrics.deleteMs)} toggleBanUser=${formatAverage(metrics.toggleBanUserMs)} unbanUser=${formatAverage(metrics.unbanUserMs)} toggleEmailNotifications=${formatAverage(metrics.toggleEmailNotificationsMs)} setUserScores=${formatAverage(metrics.setUserScoresMs)} setSubmissionsInProfile=${formatAverage(metrics.setSubmissionsInProfileMs)}`,
   );
 
-  client.release();
+  client?.release();
   await pool.end();
 });
 
@@ -254,14 +267,13 @@ describe("UserDAO integration", () => {
     const createdUser = await seedUser(originalInput);
 
     expect(createdUser).toBeInstanceOf(User);
-    expect(createdUser.id).toMatch(UUID_PATTERN);
-    expect(createdUser.id).not.toBe(originalInput.id);
+    expect(createdUser.id).toBe(originalInput.id);
     expect(createdUser.email).toBe(originalInput.email);
     expect(createdUser.first_name).toBe(originalInput.first_name);
     expect(createdUser.last_name).toBe(originalInput.last_name);
     expect(createdUser.role).toBe("user");
     expect(createdUser.banned).toBe(false);
-    expect(createdUser.scores).toBeNull();
+    expectDefaultScores(createdUser.scores);
     expect(createdUser.last_5_submissions).toBeNull();
     expect(createdUser.email_verified).toBe(false);
     expect(createdUser.email_notifications_enabled).toBe(true);
@@ -279,7 +291,7 @@ describe("UserDAO integration", () => {
       email_verified: false,
       email_notifications_enabled: true,
     });
-    expect(foundById?.scores).toBeNull();
+    expectDefaultScores(foundById?.scores);
     expect(foundById?.last_5_submissions).toBeNull();
 
     const foundByEmail = await measure(metrics.findByEmailMs, () => userDAO.findByEmail(originalInput.email));
@@ -343,6 +355,22 @@ describe("UserDAO integration", () => {
     await expect(measure(metrics.findByEmailMs, () => userDAO.findByEmail(updatedEmail))).resolves.toBeNull();
   });
 
+  it("updates an existing external ID but rejects a different ID with the same email", async () => {
+    // Arrange
+    const input = buildUserFixture(10);
+    const created = await seedUser(input);
+
+    // Act
+    const updated = await measure(metrics.createMs, () => userDAO.create({
+      ...input, first_name: "New name", email_verified: true,
+    }));
+
+    // Assert
+    expect(updated).toMatchObject({ id: created.id, first_name: "New name", email_verified: true });
+    await expect(userDAO.findByIdForUpdate(created.id)).resolves.toEqual(updated);
+    await expect(userDAO.create({ ...input, id: randomUUID() })).rejects.toMatchObject({ code: "23505" });
+  });
+
   it("returns paginated users in descending created_at order for a unique jsonb filter", async () => {
     const sharedListScoresValues: ScoreSeed = {
       approaches_score: 44,
@@ -386,12 +414,13 @@ describe("UserDAO integration", () => {
     const scoreUser = await seedUser(buildUserFixture(20));
 
     const initialScores = await measure(metrics.getUserScoresMs, () => userDAO.getUserScores(scoreUser.id));
-    expect(initialScores).toBeNull();
+    expectDefaultScores(initialScores);
 
     const firstPatch = {
       approaches_score: 15,
       consistency_score: 25,
       edge_case_score: 35,
+      total_score: 24,
       days_logged_in: [`${runId}-scores-day-1`],
     };
     const firstMergedScores = await measure(metrics.setUserScoresMs, () => userDAO.setUserScores(scoreUser.id, firstPatch));
@@ -402,7 +431,7 @@ describe("UserDAO integration", () => {
       approaches_score: 15,
       consistency_score: 25,
       edge_case_score: 35,
-      total_score: 75,
+      total_score: 24,
       days_logged_in: [`${runId}-scores-day-1`],
     });
     expectDefaultTopicRatings(firstMergedScores.topic_ratings);
@@ -415,13 +444,14 @@ describe("UserDAO integration", () => {
       approaches_score: 15,
       consistency_score: 25,
       edge_case_score: 35,
-      total_score: 75,
+      total_score: 24,
       days_logged_in: [`${runId}-scores-day-1`],
     });
     expectDefaultTopicRatings(afterFirstRead?.topic_ratings);
 
     const secondMergedScores = await measure(metrics.setUserScoresMs, () => userDAO.setUserScores(scoreUser.id, {
       edge_case_score: 40,
+      total_score: 25.75,
     }));
     expect(secondMergedScores).toBeInstanceOf(UserScores);
     expect(secondMergedScores).toMatchObject({
@@ -430,7 +460,7 @@ describe("UserDAO integration", () => {
       approaches_score: 15,
       consistency_score: 25,
       edge_case_score: 40,
-      total_score: 80,
+      total_score: 25.75,
       days_logged_in: [`${runId}-scores-day-1`],
     });
     expectDefaultTopicRatings(secondMergedScores.topic_ratings);
@@ -443,10 +473,24 @@ describe("UserDAO integration", () => {
       approaches_score: 15,
       consistency_score: 25,
       edge_case_score: 40,
-      total_score: 80,
+      total_score: 25.75,
       days_logged_in: [`${runId}-scores-day-1`],
     });
     expectDefaultTopicRatings(afterSecondRead?.topic_ratings);
+  });
+
+  it("derives and reads a weighted total when score fields are stored without a total", async () => {
+    // Arrange
+    const user = await seedUser(buildUserFixture(25));
+    const patch = { approaches_score: 10, consistency_score: 20, edge_case_score: 30 };
+
+    // Act
+    const saved = await measure(metrics.setUserScoresMs, () => userDAO.setUserScores(user.id, patch));
+    const read = await measure(metrics.getUserScoresMs, () => userDAO.getUserScores(user.id));
+
+    // Assert
+    expect(saved).toMatchObject({ ...patch, total_score: 19 });
+    expect(read).toEqual(saved);
   });
 
   it("round-trips last_5_submissions arrays and keeps the last five entries", async () => {

@@ -1,30 +1,34 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
-import Problem from '../../../entities/problem.js';
+import type { Problem } from '../../../entities/index.js';
 import InternalServerError from '../../../errors/internalServerError.js';
 import ValidationError from '../../../errors/validationError.js';
-import type IPaginated from '../../../interfaces/paginated.js';
-import type IProblemDAO from '../../../interfaces/problem/problemDAO.js';
+import type { IPaginated, IProblemCAO, IProblemDAO } from '../../../interfaces/index.js';
 import ListProblems from '../listProblems.js';
 
-function createProblem(overrides: Partial<Problem> = {}): Problem {
-  return Object.assign(new Problem(), {
+type PublicProblem = Omit<Problem, 'hints' | 'approaches' | 'evaluation_criteria'>;
+
+function createProblem(overrides: Partial<PublicProblem> = {}): PublicProblem {
+  return {
     id: 'problem-123',
     title: 'Sample Problem',
     description: 'Solve the sample problem',
-    testCases: ['input -> output'],
-    approaches: [],
-    evaluation_criteria: ['Correctness'],
-    difficulty: 1 as const,
+    difficulty: 'medium',
+    rating: 1200,
+    slug: 'sample-problem',
+    primary_topics: ['array'],
+    secondary_topics: [],
+    similar_problems: [],
+    deleted_at: null,
     ...overrides,
-  });
+  };
 }
 
 function createPaginatedProblems(
-  data: Problem[],
+  data: PublicProblem[],
   page: number,
   perPage: number,
-): IPaginated<Problem> {
+): IPaginated<PublicProblem> {
   return {
     data,
     pagination: { page, perPage },
@@ -32,14 +36,19 @@ function createPaginatedProblems(
 }
 
 describe('ListProblems', () => {
-  let list: jest.MockedFunction<IProblemDAO['list']>;
+  let list: jest.MockedFunction<IProblemDAO['listForUser']>;
   let problemDAO: IProblemDAO;
   let listProblems: ListProblems;
 
+  let getList: jest.MockedFunction<IProblemCAO['getList']>;
+  let putList: jest.MockedFunction<IProblemCAO['putList']>;
+
   beforeEach(() => {
-    list = jest.fn<IProblemDAO['list']>();
-    problemDAO = { list } as unknown as IProblemDAO;
-    listProblems = new ListProblems(problemDAO);
+    getList = jest.fn<IProblemCAO['getList']>().mockResolvedValue({ value: undefined, token: 'generation' });
+    putList = jest.fn<IProblemCAO['putList']>().mockResolvedValue(true);
+    list = jest.fn<IProblemDAO['listForUser']>();
+    problemDAO = { listForUser: list } as unknown as IProblemDAO;
+    listProblems = new ListProblems(problemDAO, { getList, putList } as unknown as IProblemCAO);
   });
 
   describe('successful listing', () => {
@@ -73,7 +82,7 @@ describe('ListProblems', () => {
       list.mockResolvedValueOnce(expected);
 
       // Act
-      const result = await listProblems.call(3, 25);
+      const result = await listProblems.call({}, 3, 25);
 
       // Assert
       expect(list).toHaveBeenCalledTimes(1);
@@ -87,7 +96,7 @@ describe('ListProblems', () => {
       list.mockResolvedValueOnce(expected);
 
       // Act
-      const result = await listProblems.call(5);
+      const result = await listProblems.call({}, 5);
 
       // Assert
       expect(list).toHaveBeenCalledTimes(1);
@@ -105,7 +114,7 @@ describe('ListProblems', () => {
       list.mockResolvedValueOnce(expected);
 
       // Act
-      const result = await listProblems.call(page, perPage);
+      const result = await listProblems.call({}, page, perPage);
 
       // Assert
       expect(list).toHaveBeenCalledWith({}, page, perPage);
@@ -130,8 +139,11 @@ describe('ListProblems', () => {
       ['both are invalid', 0, 0],
       ['both are decimals', 1.1, 2.2],
     ])('rejects when %s', async (_label, page, perPage) => {
+      // Arrange
+      const filters = {};
+
       // Act
-      const promise = listProblems.call(page, perPage);
+      const promise = listProblems.call(filters, page, perPage);
 
       // Assert
       await expect(promise).rejects.toMatchObject({
@@ -139,7 +151,9 @@ describe('ListProblems', () => {
         message: 'Page and perPage must be positive whole integers',
         httpStatusCode: 400,
       });
+      expect(getList).not.toHaveBeenCalled();
       expect(list).not.toHaveBeenCalled();
+      expect(putList).not.toHaveBeenCalled();
     });
 
     it('wraps a validator-free DAO call only after both values pass the guard', async () => {
@@ -148,7 +162,7 @@ describe('ListProblems', () => {
       list.mockResolvedValueOnce(expected);
 
       // Act
-      const result = await listProblems.call(2, 20);
+      const result = await listProblems.call({}, 2, 20);
 
       // Assert
       expect(list).toHaveBeenCalledWith({}, 2, 20);
@@ -162,7 +176,7 @@ describe('ListProblems', () => {
       list.mockRejectedValueOnce(new Error('database unavailable'));
 
       // Act
-      const promise = listProblems.call(1, 10);
+      const promise = listProblems.call({}, 1, 10);
 
       // Assert
       await expect(promise).rejects.toMatchObject({
@@ -179,7 +193,7 @@ describe('ListProblems', () => {
       list.mockRejectedValueOnce('raw string rejection');
 
       // Act
-      const promise = listProblems.call(1, 10);
+      const promise = listProblems.call({}, 1, 10);
 
       // Assert
       await expect(promise).rejects.toMatchObject({

@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto"
 import { performance } from "node:perf_hooks"
 
 import { Problem } from "../../../entities/index.js"
-import client, { pool } from "../client.js"
+import type { PoolClient } from "pg"
+import { pool } from "../client.js"
 import ProblemDAO from "../problemDAO.js"
 
 type TimingMetrics = {
@@ -13,18 +14,19 @@ type TimingMetrics = {
   createMs: number[]
   findByIdMs: number[]
   findByNameMs: number[]
+  searchMs: number[]
   listMs: number[]
   updateMs: number[]
   deleteMs: number[]
 }
 
 type ProblemApproach = Problem["approaches"][number]
-type ProblemInsertPayload = Omit<Problem, "id">
+type ProblemInsertPayload = Omit<Problem, "id" | "deleted_at">
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const suiteStartMs = performance.now()
 const runId = `problemdao-${Date.now()}-${randomUUID().slice(0, 8)}`
-const problemDAO = new ProblemDAO(client)
+let problemDAO: ProblemDAO
 
 const metrics: TimingMetrics = {
   setupMs: 0,
@@ -33,6 +35,7 @@ const metrics: TimingMetrics = {
   createMs: [],
   findByIdMs: [],
   findByNameMs: [],
+  searchMs: [],
   listMs: [],
   updateMs: [],
   deleteMs: [],
@@ -119,7 +122,11 @@ async function seedProblem(input: ProblemInsertPayload): Promise<Problem> {
   }
 }
 
+let client: PoolClient
+
 beforeAll(async () => {
+  client = await pool.connect()
+  problemDAO = new ProblemDAO(client)
   await client.query("SELECT 1")
   metrics.setupMs = performance.now() - suiteStartMs
 })
@@ -149,10 +156,10 @@ afterAll(async () => {
     `[ProblemDAO integration] setup=${metrics.setupMs.toFixed(5)} ms seed=${metrics.seedMs.toFixed(5)} ms cleanup=${metrics.cleanupMs.toFixed(5)} ms created=${createdFixturesTotal} cleaned=${cleanedFixturesTotal} total=${totalRuntimeMs.toFixed(5)} ms`,
   )
   console.info(
-    `[ProblemDAO integration] create=${formatAverage(metrics.createMs)} findById=${formatAverage(metrics.findByIdMs)} findByName=${formatAverage(metrics.findByNameMs)} list=${formatAverage(metrics.listMs)} update=${formatAverage(metrics.updateMs)} delete=${formatAverage(metrics.deleteMs)}`,
+    `[ProblemDAO integration] create=${formatAverage(metrics.createMs)} findById=${formatAverage(metrics.findByIdMs)} findByName=${formatAverage(metrics.findByNameMs)} searchForUser=${formatAverage(metrics.searchMs)} list=${formatAverage(metrics.listMs)} update=${formatAverage(metrics.updateMs)} delete=${formatAverage(metrics.deleteMs)}`,
   )
 
-  client.release()
+  client?.release()
   await pool.end()
 })
 
@@ -292,6 +299,45 @@ describe("ProblemDAO integration", () => {
     })
     await expect(problemDAO.findByIdForUsers(alpha.id)).resolves.toBeNull()
     await expect(problemDAO.delete(alpha.id)).resolves.toEqual({ id: alpha.id, slug: "", success: false })
+  })
+
+  it("distinguishes public and administrative reads before and after soft deletion", async () => {
+    // Arrange
+    const problem = await seedProblem(buildProblemInput("visibility"))
+    const filters = { primary_topics: "visibility", secondary_topics: "array" }
+    const search = (term: string) => measure(metrics.searchMs, () => problemDAO.searchForUser(term, 1, 10))
+
+    // Act
+    const listed = await problemDAO.listForUser(filters, 1, 10)
+    const bySlug = await problemDAO.findBySlugForUsers(problem.slug)
+    const results = await search(problem.title)
+
+    // Assert
+    expect(listed.data).toContainEqual(bySlug)
+    expect(bySlug).toMatchObject({ id: problem.id, slug: problem.slug })
+    expect(results.data[0]).toMatchObject({ id: problem.id, title: problem.title, rating: problem.rating })
+    for (const field of ["hints", "evaluation_criteria", "approaches"]) {
+      expect(bySlug).not.toHaveProperty(field)
+      expect(results.data[0]).not.toHaveProperty(field)
+    }
+    await expect(search("   ")).resolves.toEqual({ data: [], pagination: { page: 1, perPage: 10 } })
+    await expect(problemDAO.findSlugById(problem.id)).resolves.toBe(problem.slug)
+    await expect(problemDAO.checkExistanceById(problem.id)).resolves.toBe(true)
+    await expect(problemDAO.findByIdForSubmission(problem.id)).resolves.toEqual(problem)
+
+    // Act
+    await problemDAO.delete(problem.id)
+
+    // Assert
+    await expect(problemDAO.checkExistanceById(problem.id)).resolves.toBe(false)
+    await expect(problemDAO.findByIdForUsers(problem.id)).resolves.toBeNull()
+    await expect(problemDAO.findByIdForSubmission(problem.id)).resolves.toBeNull()
+    await expect(problemDAO.findBySlugForUsers(problem.slug)).resolves.toBeNull()
+    await expect(problemDAO.findBySlug(problem.slug)).resolves.toMatchObject({ id: problem.id, deleted_at: expect.any(String) })
+    const remaining = await problemDAO.listForUser(filters, 1, 10)
+    expect(remaining.data.map(row => row.id)).not.toContain(problem.id)
+    const searchAfterDeletion = await search(problem.title)
+    expect(searchAfterDeletion.data.map(row => row.id)).not.toContain(problem.id)
   })
 
   it("returns null, empty pages, failed deletions, and write failures for missing problems", async () => {

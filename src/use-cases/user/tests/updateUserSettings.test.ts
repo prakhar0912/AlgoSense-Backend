@@ -1,19 +1,17 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
-import User from '../../../entities/user.js';
+import { User } from '../../../entities/index.js';
 import InternalServerError from '../../../errors/internalServerError.js';
 import ValidationError from '../../../errors/validationError.js';
 import UpdateUserProfile from '../updateUserSettings.js';
-import type IUserDAO from '../../../interfaces/user/userDAO.js';
-import type IValidator from '../../../interfaces/validator.js';
+import type { IUserDAO, IValidator } from '../../../interfaces/index.js';
 
 type UserSettingsValues = Partial<
-  Pick<User, 'email' | 'first_name' | 'last_name' | 'email_notifications_enabled'>
+  Pick<User, 'first_name' | 'last_name' | 'email_notifications_enabled'>
 >;
 
 function createUpdatedValues(overrides: UserSettingsValues = {}): UserSettingsValues {
   return {
-    email: 'new@example.com',
     first_name: 'New',
     last_name: 'Name',
     email_notifications_enabled: true,
@@ -22,17 +20,17 @@ function createUpdatedValues(overrides: UserSettingsValues = {}): UserSettingsVa
 }
 
 describe('UpdateUserProfile', () => {
-  let update: jest.MockedFunction<IUserDAO['update']>;
+  let update: jest.MockedFunction<IUserDAO['updateSelfProfile']>;
   let validateUserProfile: jest.MockedFunction<IValidator<UserSettingsValues>['validate']>;
   let userDAO: IUserDAO;
   let validator: IValidator<UserSettingsValues>;
   let updateUserProfile: UpdateUserProfile;
 
   beforeEach(() => {
-    update = jest.fn<IUserDAO['update']>();
+    update = jest.fn<IUserDAO['updateSelfProfile']>();
     validateUserProfile = jest.fn<IValidator<UserSettingsValues>['validate']>();
 
-    userDAO = { update } as unknown as IUserDAO;
+    userDAO = { updateSelfProfile: update } as unknown as IUserDAO;
     validator = { validate: validateUserProfile } as unknown as IValidator<UserSettingsValues>;
     updateUserProfile = new UpdateUserProfile(userDAO, validator);
   });
@@ -45,7 +43,6 @@ describe('UpdateUserProfile', () => {
       const persistedUser = new User();
       Object.assign(persistedUser, {
         id: userId,
-        email: updatedValues.email,
         first_name: updatedValues.first_name,
         last_name: updatedValues.last_name,
         email_notifications_enabled: updatedValues.email_notifications_enabled,
@@ -69,7 +66,7 @@ describe('UpdateUserProfile', () => {
     });
 
     it.each([
-      ['email only', { email: 'alpha@example.com' }],
+      ['notifications enabled', { email_notifications_enabled: true }],
       ['first name only', { first_name: 'Ada' }],
       ['last name only', { last_name: 'Lovelace' }],
       ['notifications only', { email_notifications_enabled: false }],
@@ -100,9 +97,12 @@ describe('UpdateUserProfile', () => {
       ['a normal user id', 'user-123'],
       ['an empty user id', ''],
       ['a whitespace user id', '   '],
+      ['a numeric-looking user id', '000123'],
+      ['a long user id', 'x'.repeat(100)],
+      ['a Unicode user id', '\u0394\u03b5\u03af\u03b3\u03bc\u03b1'],
     ])('forwards %s unchanged to the DAO', async (_label, userId) => {
       // Arrange
-      const updatedValues = createUpdatedValues({ email: 'forward@example.com' });
+      const updatedValues = createUpdatedValues({ first_name: 'forward' });
       const persistedUser = new User();
       Object.assign(persistedUser, { id: userId, ...updatedValues });
 
@@ -144,7 +144,7 @@ describe('UpdateUserProfile', () => {
       ['success false without errors', { success: false }],
       ['success false with errors', {
         success: false,
-        errors: [{ path: ['email'], message: 'invalid email' }],
+        errors: [{ field: 'email', message: 'invalid email' }],
       }],
       ['success true without data', {
         success: true,
@@ -156,12 +156,12 @@ describe('UpdateUserProfile', () => {
       }],
       ['success true with errors array', {
         success: true,
-        data: createUpdatedValues({ email: 'ok@example.com' }),
-        errors: [{ path: ['first_name'], message: 'invalid first name' }],
+        data: createUpdatedValues({ first_name: 'ok' }),
+        errors: [{ field: 'first_name', message: 'invalid first name' }],
       }],
     ])('throws ValidationError when %s', async (_label, validationResult) => {
       // Arrange
-      const updatedValues = createUpdatedValues({ email: 'valid@example.com' });
+      const updatedValues = createUpdatedValues({ first_name: 'valid' });
       validateUserProfile.mockReturnValueOnce(validationResult as ReturnType<
         typeof validateUserProfile
       >);
@@ -180,7 +180,8 @@ describe('UpdateUserProfile', () => {
     });
 
     it.each([
-      ['email', { email: 'bad@example.com', role: 'admin' }],
+      ['email only', { email: 'alpha@example.com' }],
+      ['email and role', { email: 'bad@example.com', role: 'admin' }],
       ['first_name', { first_name: 'Ada', banned: true }],
       ['last_name', { last_name: 'Lovelace', created_at: new Date('2026-01-01T00:00:00.000Z') }],
       ['email_notifications_enabled', { email_notifications_enabled: false, last_5_submissions: [] }],
@@ -191,7 +192,7 @@ describe('UpdateUserProfile', () => {
       validateUserProfile.mockReturnValueOnce({
         success: false,
         errors: Object.keys(extraValues).map((key) => ({
-          path: [key],
+          field: key,
           message: `${key} is not allowed`,
         })),
       });
@@ -213,7 +214,7 @@ describe('UpdateUserProfile', () => {
   describe('dao failure', () => {
     it('wraps a DAO error in an InternalServerError', async () => {
       // Arrange
-      const updatedValues = createUpdatedValues({ email: 'error@example.com' });
+      const updatedValues = createUpdatedValues({ first_name: 'error' });
       validateUserProfile.mockReturnValueOnce({
         success: true,
         data: updatedValues,
@@ -235,7 +236,7 @@ describe('UpdateUserProfile', () => {
 
     it('wraps a non-Error DAO rejection in an InternalServerError', async () => {
       // Arrange
-      const updatedValues = createUpdatedValues({ email: 'error@example.com' });
+      const updatedValues = createUpdatedValues({ first_name: 'error' });
       validateUserProfile.mockReturnValueOnce({
         success: true,
         data: updatedValues,

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals"
-import type { PoolClient } from "pg"
+import { mockDb } from "./mockDb.js"
 
 import type { IProblemDAO } from "../../../interfaces/index.js"
 
@@ -9,15 +9,14 @@ await jest.unstable_mockModule("../client.js", () => ({
 
 const { default: ProblemDAO } = await import("../problemDAO.js")
 
-type DbClient = Pick<PoolClient, "query">
-
 describe("ProblemDAO.findSlugById", () => {
-  let query: jest.MockedFunction<DbClient["query"]>
+  let query: ReturnType<typeof mockDb>["query"]
   let dao: IProblemDAO
 
   beforeEach(() => {
-    query = jest.fn<DbClient["query"]>()
-    dao = new ProblemDAO({ query })
+    const db = mockDb()
+    query = db.query
+    dao = new ProblemDAO(db.client)
   })
 
   it("selects only the slug and binds the problem id as a parameter", async () => {
@@ -25,7 +24,7 @@ describe("ProblemDAO.findSlugById", () => {
     query.mockResolvedValueOnce({
       rows: [{ slug: "two-sum" }],
       rowCount: 1,
-    } as never)
+    })
 
     await expect(dao.findSlugById(problemId)).resolves.toBe("two-sum")
 
@@ -37,7 +36,7 @@ describe("ProblemDAO.findSlugById", () => {
   })
 
   it("returns null when the problem does not exist", async () => {
-    query.mockResolvedValueOnce({ rows: [], rowCount: 0 } as never)
+    query.mockResolvedValueOnce({ rows: [], rowCount: 0 })
 
     await expect(dao.findSlugById("8deea521-9764-466f-922d-8fe590fe1861")).resolves.toBeNull()
   })

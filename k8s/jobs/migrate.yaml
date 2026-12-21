@@ -30,7 +30,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: migrate
-          image: prakhar0912/algosense-backend:0.1.5
+          image: prakhar0912/algosense-backend:0.1.6
           imagePullPolicy: IfNotPresent
           workingDir: /app
           command: ["npm", "run", "migrate:up"]

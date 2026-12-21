@@ -1474,10 +1474,10 @@ describeRedis('RedisAdaptiveCache with real Redis Functions', () => {
         redis.hgetall(`{${namespace}}:data`),
         redis.hgetall(`{${namespace}}:freq`),
         redis.hgetall(`{${namespace}}:state`),
-        redis.zrange(`{${namespace}}:lru`, 0, -1),
-        redis.zrange(`{${namespace}}:b1`, 0, -1),
-        redis.zrange(`{${namespace}}:b2`, 0, -1),
-        redis.zrange(`{${namespace}}:lfu`, 0, -1),
+        redis.zrange(`{${namespace}}:lru`, '0', '-1'),
+        redis.zrange(`{${namespace}}:b1`, '0', '-1'),
+        redis.zrange(`{${namespace}}:b2`, '0', '-1'),
+        redis.zrange(`{${namespace}}:lfu`, '0', '-1'),
       ]);
       expect({ operation: i, data: hashes.data, frequencies: hashes.freq })
         .toEqual({ operation: i, data: oldData, frequencies: oldFreq });

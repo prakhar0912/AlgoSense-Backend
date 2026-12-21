@@ -684,7 +684,8 @@ export default class ProblemDAO implements IProblemDAO {
         SELECT ${buildSearchSelectColumns()}
         FROM problems
         CROSS JOIN search_input AS s
-          WHERE s.term <> ''
+          WHERE deleted_at IS NULL
+          AND s.term <> ''
           AND (
             lower(title) LIKE ('%' || s.pattern || '%') ESCAPE '!'
             OR lower(slug) LIKE ('%' || s.pattern || '%') ESCAPE '!'

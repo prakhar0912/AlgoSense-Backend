@@ -1,15 +1,13 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals'
-import type { PoolClient } from 'pg'
+import { mockDb } from './mockDb.js'
 
-const query = jest.fn()
+const { query, client } = mockDb()
 await jest.unstable_mockModule('../client.js', () => ({
   default: { query },
 }))
 
 const { default: UserDAO } = await import('../userDAO.js')
-import { User, ShortSubmission, UserScores, Submission } from '../../../entities/index.js'
-
-type MockDbClient = Pick<PoolClient, 'query'>
+import { User, ShortSubmission, UserScores } from '../../../entities/index.js'
 
 function expectDefaultTopicRatings(topicRatings: UserScores['topic_ratings'] | undefined): void {
   if (!topicRatings) {
@@ -69,7 +67,7 @@ function createShortSubmission(index: number) {
     submission_id: `submission-${index}`,
     problem_id: 'problem-1',
     problem_title: `problem-tile-${index}`,
-    difficulty: 'medium' as Submission['difficulty'],
+    difficulty: 'medium' as const,
     timer: null,
     approach_score: index,
     identified_approach: `approach-${index}`,
@@ -80,27 +78,25 @@ function createShortSubmission(index: number) {
 }
 
 describe('UserDAO', () => {
-  let db: MockDbClient
   let dao: InstanceType<typeof UserDAO>
 
   beforeEach(() => {
     query.mockReset()
-    db = { query } as unknown as MockDbClient
-    dao = new UserDAO(db)
+    dao = new UserDAO(client)
   })
 
   it('returns null when findById does not find a row', async () => {
-    query.mockResolvedValueOnce({ rows: [], rowCount: 0 } as never)
+    query.mockResolvedValueOnce({ rows: [], rowCount: 0 })
 
     await expect(dao.findById('user-123')).resolves.toBeNull()
     expect(query).toHaveBeenCalledWith(
-      expect.stringContaining('FROM users WHERE id = $1 LIMIT 1'),
+      expect.stringContaining('FROM users WHERE id = $1 AND deleted_at IS NULL LIMIT 1'),
       ['user-123'],
     )
   })
 
-  it('maps a found row into a User instance', async () => {
-    query.mockResolvedValueOnce({ rows: [createUserRow()], rowCount: 1 } as never)
+  it('maps a user and derives the weighted total when the stored total is missing', async () => {
+    query.mockResolvedValueOnce({ rows: [createUserRow()], rowCount: 1 })
 
     const result = await dao.findById('user-123')
 
@@ -123,7 +119,7 @@ describe('UserDAO', () => {
       edge_case_score: 30,
       initial_elo_rating: 1500,
       elo_rating: 1500,
-      total_score: 60,
+      total_score: 19,
       days_logged_in: ['2026-01-01T00:00:00.000Z'],
     })
     expectDefaultTopicRatings(result?.scores?.topic_ratings)
@@ -138,7 +134,7 @@ describe('UserDAO', () => {
   })
 
   it('returns a paginated payload with an empty data array when no users match', async () => {
-    query.mockResolvedValueOnce({ rows: [], rowCount: 0 } as never)
+    query.mockResolvedValueOnce({ rows: [], rowCount: 0 })
 
     const result = await dao.findAll({ banned: true }, 3, 25)
 
@@ -168,7 +164,7 @@ describe('UserDAO', () => {
         },
       ],
       rowCount: 1,
-    } as never)
+    })
 
     const result = await dao.setUserScores('user-123', {
       approaches_score: 50,
@@ -184,16 +180,44 @@ describe('UserDAO', () => {
       approaches_score: 50,
       consistency_score: 20,
       edge_case_score: 10,
-      total_score: 80,
+      total_score: 30,
       days_logged_in: ['2026-01-01T00:00:00.000Z'],
     })
     expectDefaultTopicRatings(result.topic_ratings)
   })
 
+  it.each([undefined, null])('derives the weighted total when the stored total is %p', async (total) => {
+    // Arrange
+    query.mockResolvedValueOnce({
+      rows: [{ scores: { approaches_score: 10, consistency_score: 20, edge_case_score: 30, total_score: total } }],
+      rowCount: 1,
+    })
+
+    // Act
+    const result = await dao.getUserScores('user-123')
+
+    // Assert
+    expect(result).toMatchObject({ approaches_score: 10, consistency_score: 20, edge_case_score: 30, total_score: 19 })
+    expect(query).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([0, 17, 100])('preserves an explicitly stored total of %p', async (total_score) => {
+    // Arrange
+    const scores = { approaches_score: 10, consistency_score: 20, edge_case_score: 30, total_score }
+    query.mockResolvedValueOnce({ rows: [{ scores }], rowCount: 1 })
+
+    // Act
+    const result = await dao.getUserScores('user-123')
+
+    // Assert
+    expect(result).toMatchObject(scores)
+    expect(query).toHaveBeenCalledTimes(1)
+  })
+
   it('returns true for a deleted row and false when nothing was deleted', async () => {
     query
-      .mockResolvedValueOnce({ rows: [{ id: 'user-123' }], rowCount: 1 } as never)
-      .mockResolvedValueOnce({ rows: [], rowCount: 0 } as never)
+      .mockResolvedValueOnce({ rows: [{ id: 'user-123' }], rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [], rowCount: 0 })
 
     await expect(dao.delete('user-123')).resolves.toBe(true)
     await expect(dao.delete('missing-user')).resolves.toBe(false)
@@ -203,7 +227,7 @@ describe('UserDAO', () => {
     query.mockResolvedValueOnce({
       rows: [{ last_5_submissions: Array.from({ length: 6 }, (_v, index) => createShortSubmission(index + 1)) }],
       rowCount: 1,
-    } as never)
+    })
 
     const result = await dao.getLast5Submissions('user-123')
 
@@ -222,7 +246,7 @@ describe('UserDAO', () => {
     query.mockResolvedValueOnce({
       rows: [{ last_5_submissions: submissions }],
       rowCount: 1,
-    } as never)
+    })
 
     const result = await dao.setSubmissionsInProfile('user-123', submissions)
 
@@ -243,7 +267,7 @@ describe('UserDAO', () => {
     query.mockResolvedValueOnce({
       rows: [{ email_notifications_enabled: false }],
       rowCount: 1,
-    } as never)
+    })
 
     await expect(dao.toggleEmailNotifications('user-123', false)).resolves.toBe(false)
   })
@@ -252,7 +276,7 @@ describe('UserDAO', () => {
     query.mockResolvedValueOnce({
       rows: [],
       rowCount: 0,
-    } as never)
+    })
 
     await expect(dao.toggleEmailNotifications('missing-user', true)).resolves.toBe(false)
   })
