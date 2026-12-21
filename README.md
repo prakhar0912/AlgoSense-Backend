@@ -11,7 +11,7 @@ Choose a problem -> Write an explanation -> Submit -> Receive feedback and ratin
 
 This repository contains the API, MCP server, evaluation worker, and the services
 needed to run the backend locally. The
-[React frontend](https://github.com/FRONTEND_OWNER/FRONTEND_REPOSITORY) runs separately.
+[React frontend](https://github.com/prakhar0912/AlgoSense-Frontend) runs separately.
 <!-- Replace the frontend repository URL above when it is available. -->
 
 ## Features
